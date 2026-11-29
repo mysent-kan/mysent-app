@@ -155,7 +155,7 @@
 
   // ===== 画面：レッスン日確認 =====
   function draftKey() { return 'draft:schedule:' + current.schoolId + ':' + sched.view.monthKey; }
-  function saveDraft() { try { localStorage.setItem(draftKey(), JSON.stringify({ items: sched.items, note: sched.note })); } catch (e) {} }
+  function saveDraft() { try { localStorage.setItem(draftKey(), JSON.stringify({ dates: sched.dates, note: sched.note })); } catch (e) {} }
   function loadDraft() { try { return JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch (e) { return null; } }
   function clearDraft() { try { localStorage.removeItem(draftKey()); } catch (e) {} }
 
@@ -166,40 +166,37 @@
     api('schedule', { schoolId: current.schoolId, monthKey: monthKey }).then(function (res) {
       if (!res.ok) return errorView(res.message || '読み込めませんでした');
       var v = res.view;
-      var items = v.candidates.map(function (d) { return { date: d, on: v.submitted ? v.confirmed.indexOf(d) >= 0 : true, extra: false }; });
-      if (v.submitted) v.confirmed.forEach(function (d) { if (v.candidates.indexOf(d) < 0) items.push({ date: d, on: true, extra: true }); });
-      sched = { view: v, items: items, note: v.note || '' };
+      sched = { view: v, dates: (v.submitted ? v.confirmed : v.candidates).slice(), note: v.note || '' };
       var draft = v.canEdit ? loadDraft() : null;
-      if (draft && draft.items) { sched.items = draft.items; sched.note = draft.note || ''; sched.restored = true; }
+      if (draft && draft.dates) { sched.dates = draft.dates; sched.note = draft.note || ''; sched.restored = true; }
       scheduleView();
     }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
   }
 
-  function onDates() { return sched.items.filter(function (it) { return it.on; }).map(function (it) { return it.date; }).sort(); }
+  function onDates() { return sched.dates.filter(Boolean).slice().sort(); }
+  function wdLabel(d) { if (!d) return ''; var p = d.split('-').map(Number); return '（' + WD[new Date(p[0], p[1] - 1, p[2]).getDay()] + '）'; }
 
   function scheduleView() {
     var v = sched.view;
     if (!v.canEdit) return scheduleReadOnly();
-    sched.items.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var p = v.monthPrefix;
+    var last = new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate();
     var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div>' +
       '<h2>レッスン日の確認</h2>' +
-      '<p class="lead">予定の日にちを確認してください。お休みの日は「休み」に、追加の日があれば下から追加してください。<b>変更がなくても送信</b>をお願いします。（締切：' + esc(v.deadlineLabel) + '）</p>';
+      '<p class="lead">' + esc(v.monthLabel) + 'のレッスン日を確認してください。違う日があれば日付を変更し、回数が変わるときは「削除」「＋回を追加」で調整してください。<b>変更がなくても送信</b>をお願いします。（締切：' + esc(v.deadlineLabel) + '）</p>';
     if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。締切までは直して送り直せます。</div>';
     if (sched.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
     html += '<div style="display:flex;flex-direction:column;gap:10px">';
-    sched.items.forEach(function (it, i) {
-      html += '<div class="date-row' + (it.on ? '' : ' off') + '"><span class="d">' + dateJp(it.date) + (it.extra ? ' <span class="chip chip-yellow">追加</span>' : '') + '</span>' +
-        (it.extra
-          ? '<button class="x-btn" onclick="removeItem(' + i + ')">取消</button>'
-          : '<span class="toggle"><button class="on" aria-pressed="' + it.on + '" onclick="setOn(' + i + ',true)">実施</button><button class="off" aria-pressed="' + !it.on + '" onclick="setOn(' + i + ',false)">休み</button></span>') +
-        '</div>';
+    sched.dates.forEach(function (d, i) {
+      html += '<div class="date-row"><span class="d" style="width:56px;flex-shrink:0;font-size:15px">第' + (i + 1) + '回</span>' +
+        '<input type="date" value="' + esc(d) + '" min="' + p + '-01" max="' + p + '-' + last + '" onchange="setDate(' + i + ',this.value)" style="min-height:44px">' +
+        '<span id="wd' + i + '" style="width:34px;flex-shrink:0;font-weight:700">' + wdLabel(d) + '</span>' +
+        '<button class="x-btn" style="min-width:56px" onclick="removeDate(' + i + ')">削除</button></div>';
     });
+    if (!sched.dates.length) html += '<div class="notice">レッスン日がありません。このまま送ると<b>' + esc(v.monthLabel) + 'はお休み（1ヶ月休講）</b>になります。</div>';
     html += '</div>';
-    var p = v.monthPrefix;
-    var last = new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate();
-    html += '<h3>日にちを追加する</h3><div class="add-row"><input type="date" id="addDate" min="' + p + '-01" max="' + p + '-' + last + '"><button class="small-btn" onclick="addItem()">追加</button></div><p class="warn hidden" id="addMsg"></p>';
-    var count = onDates().length;
-    html += '<h3>備考</h3><textarea id="note" placeholder="例：12/23は会場の都合でお休み" oninput="sched.note=this.value;saveDraft();updateCount()">' + esc(sched.note) + '</textarea>';
+    if (sched.dates.length < MAX_COUNT) html += '<button class="secondary" onclick="addDate()">＋ 回を追加</button>';
+    html += '<h3>備考</h3><textarea id="note" placeholder="例：12/23は会場の都合で12/22に変更" oninput="sched.note=this.value;saveDraft();updateCount()">' + esc(sched.note) + '</textarea>';
     html += '<div class="card"><div class="line" id="countLine"></div><p class="warn hidden" id="countWarn"></p></div>';
     html += '<p class="warn hidden" id="formMsg"></p><button class="primary" onclick="toConfirm()">確認する</button><button class="link-btn" onclick="homeView()">← もどる</button>';
     setMain(html);
@@ -207,29 +204,25 @@
   }
 
   function updateCount() {
-    var n = onDates().length;
+    var n = sched.dates.length;
     $('countLine').textContent = 'レッスン回数：' + n + '回';
     var w = $('countWarn');
-    if (n > MAX_COUNT) { w.textContent = 'レッスンは' + MAX_COUNT + '回までにしてください。'; w.classList.remove('hidden'); }
-    else if (n !== DEFAULT_COUNT && !String(sched.note).trim()) { w.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; w.classList.remove('hidden'); }
+    if (n !== DEFAULT_COUNT && !String(sched.note).trim()) { w.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; w.classList.remove('hidden'); }
     else w.classList.add('hidden');
   }
-  function setOn(i, on) { sched.items[i].on = on; saveDraft(); scheduleView(); }
-  function removeItem(i) { sched.items.splice(i, 1); saveDraft(); scheduleView(); }
-  function addItem() {
-    var d = $('addDate').value, m = $('addMsg');
-    m.classList.add('hidden');
-    if (!d) { m.textContent = '日にちを選んでください。'; m.classList.remove('hidden'); return; }
-    if (d.indexOf(sched.view.monthPrefix) !== 0) { m.textContent = sched.view.monthLabel + 'の日にちを選んでください。'; m.classList.remove('hidden'); return; }
-    var hit = sched.items.filter(function (it) { return it.date === d; })[0];
-    if (hit) { hit.on = true; } else { sched.items.push({ date: d, on: true, extra: true }); }
-    saveDraft(); scheduleView();
-  }
+  function setDate(i, val) { sched.dates[i] = val; saveDraft(); var e = $('wd' + i); if (e) e.textContent = wdLabel(val); }
+  function removeDate(i) { sched.dates.splice(i, 1); saveDraft(); scheduleView(); }
+  function addDate() { if (sched.dates.length < MAX_COUNT) sched.dates.push(''); saveDraft(); scheduleView(); }
 
   function toConfirm() {
-    var n = onDates().length, note = String(sched.note).trim(), msg = $('formMsg');
+    var n = sched.dates.length, note = String(sched.note).trim(), msg = $('formMsg'), v0 = sched.view;
     msg.classList.add('hidden');
-    if (n > MAX_COUNT) { msg.textContent = 'レッスンは' + MAX_COUNT + '回までにしてください。'; msg.classList.remove('hidden'); return; }
+    function bad(t) { msg.textContent = t; msg.classList.remove('hidden'); }
+    for (var i = 0; i < n; i++) {
+      if (!sched.dates[i]) return bad('第' + (i + 1) + '回の日付を選んでください。');
+      if (sched.dates[i].indexOf(v0.monthPrefix) !== 0) return bad('第' + (i + 1) + '回は' + v0.monthLabel + 'の日付にしてください。');
+      if (sched.dates.indexOf(sched.dates[i]) !== i) return bad('同じ日付が重なっています（' + dateJp(sched.dates[i]) + '）。');
+    }
     if (n !== DEFAULT_COUNT && !note) { msg.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; msg.classList.remove('hidden'); return; }
     var v = sched.view;
     var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div><h2>この内容で送信しますか？</h2><div class="card">';
