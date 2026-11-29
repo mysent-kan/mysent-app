@@ -173,6 +173,7 @@
     }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
   }
 
+  function isUnchanged() { var base = (sched.view.submitted ? sched.view.confirmed : sched.view.candidates).slice().sort().join(','); return base === onDates().join(',') && sched.dates.every(Boolean); }
   function onDates() { return sched.dates.filter(Boolean).slice().sort(); }
   function wdLabel(d) { if (!d) return ''; var p = d.split('-').map(Number); return '（' + WD[new Date(p[0], p[1] - 1, p[2]).getDay()] + '）'; }
 
@@ -183,22 +184,29 @@
     var last = new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate();
     var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div>' +
       '<h2>レッスン日の確認</h2>' +
-      '<p class="lead">' + esc(v.monthLabel) + 'のレッスン日を確認してください。違う日があれば日付を変更し、回数が変わるときは「削除」「＋回を追加」で調整してください。<b>変更がなくても送信</b>をお願いします。（締切：' + esc(v.deadlineLabel) + '）</p>';
+      '<p class="lead">' + esc(v.monthLabel) + 'のレッスン日を確認してください。違う日があるときだけ「変更」を押して日付を選び直してください。回数が変わるときは「削除」「＋回を追加」で調整してください。<b>変更がなくても送信</b>をお願いします。（締切：' + esc(v.deadlineLabel) + '）</p>';
     if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。締切までは直して送り直せます。</div>';
     if (sched.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
     html += '<div style="display:flex;flex-direction:column;gap:10px">';
     sched.dates.forEach(function (d, i) {
-      html += '<div class="date-row"><span class="d" style="width:56px;flex-shrink:0;font-size:15px">第' + (i + 1) + '回</span>' +
-        '<input type="date" value="' + esc(d) + '" min="' + p + '-01" max="' + p + '-' + last + '" onchange="setDate(' + i + ',this.value)" style="min-height:44px">' +
-        '<span id="wd' + i + '" style="width:34px;flex-shrink:0;font-weight:700">' + wdLabel(d) + '</span>' +
-        '<button class="x-btn" style="min-width:56px" onclick="removeDate(' + i + ')">削除</button></div>';
+      var label = '<span class="d" style="width:56px;flex-shrink:0;font-size:15px">第' + (i + 1) + '回</span>';
+      if (sched.editing === i || !d) {
+        html += '<div class="date-row" style="border-color:#C8604A">' + label +
+          '<input type="date" id="edit' + i + '" value="' + esc(d) + '" min="' + p + '-01" max="' + p + '-' + last + '" onchange="setDate(' + i + ',this.value)" style="min-height:44px">' +
+          '<button class="x-btn" style="min-width:56px" onclick="' + (d ? 'cancelEdit()' : 'removeDate(' + i + ')') + '">' + (d ? '戻す' : '取消') + '</button></div>';
+      } else {
+        html += '<div class="date-row">' + label +
+          '<span style="flex:1;font-size:18px;font-weight:800">' + dateJp(d) + '</span>' +
+          '<button class="x-btn" style="min-width:52px;color:#3D3A40" onclick="editDate(' + i + ')">変更</button>' +
+          '<button class="x-btn" style="min-width:52px" onclick="removeDate(' + i + ')">削除</button></div>';
+      }
     });
     if (!sched.dates.length) html += '<div class="notice">レッスン日がありません。このまま送ると<b>' + esc(v.monthLabel) + 'はお休み（1ヶ月休講）</b>になります。</div>';
     html += '</div>';
     if (sched.dates.length < MAX_COUNT) html += '<button class="secondary" onclick="addDate()">＋ 回を追加</button>';
     html += '<h3>備考</h3><textarea id="note" placeholder="例：12/23は会場の都合で12/22に変更" oninput="sched.note=this.value;saveDraft();updateCount()">' + esc(sched.note) + '</textarea>';
     html += '<div class="card"><div class="line" id="countLine"></div><p class="warn hidden" id="countWarn"></p></div>';
-    html += '<p class="warn hidden" id="formMsg"></p><button class="primary" onclick="toConfirm()">確認する</button><button class="link-btn" onclick="homeView()">← もどる</button>';
+    html += '<p class="warn hidden" id="formMsg"></p><button class="primary" onclick="toConfirm()">' + (isUnchanged() ? '変更なしで確認する' : '確認する') + '</button><button class="link-btn" onclick="homeView()">← もどる</button>';
     setMain(html);
     updateCount();
   }
@@ -210,9 +218,11 @@
     if (n !== DEFAULT_COUNT && !String(sched.note).trim()) { w.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; w.classList.remove('hidden'); }
     else w.classList.add('hidden');
   }
-  function setDate(i, val) { sched.dates[i] = val; saveDraft(); var e = $('wd' + i); if (e) e.textContent = wdLabel(val); }
-  function removeDate(i) { sched.dates.splice(i, 1); saveDraft(); scheduleView(); }
-  function addDate() { if (sched.dates.length < MAX_COUNT) sched.dates.push(''); saveDraft(); scheduleView(); }
+  function setDate(i, val) { if (!val) return; sched.dates[i] = val; sched.editing = null; saveDraft(); scheduleView(); }
+  function editDate(i) { sched.editing = i; scheduleView(); var e = $('edit' + i); if (e) { e.focus(); try { e.showPicker(); } catch (x) {} } }
+  function cancelEdit() { sched.editing = null; scheduleView(); }
+  function removeDate(i) { sched.dates.splice(i, 1); sched.editing = null; saveDraft(); scheduleView(); }
+  function addDate() { if (sched.dates.length < MAX_COUNT) sched.dates.push(''); sched.editing = null; saveDraft(); scheduleView(); }
 
   function toConfirm() {
     var n = sched.dates.length, note = String(sched.note).trim(), msg = $('formMsg'), v0 = sched.view;
