@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>まいすた 校舎フォーム</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #FFF8F1; color: #3D3A40; font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 480px; margin: 0 auto; min-height: 100vh; }
+  .band { padding: 20px 20px 22px; background: #E07A5F; display: flex; flex-direction: column; gap: 8px; }
+  .band .hello { color: #FFFFFF; font-size: 14px; font-weight: 700; opacity: .95; }
+  .band h1 { margin: 0; color: #FFFFFF; font-size: 26px; font-weight: 800; letter-spacing: .04em; }
+  .body { padding: 20px 20px 40px; display: flex; flex-direction: column; gap: 18px; }
+  h2 { margin: 0; font-size: 20px; font-weight: 800; }
+  h3 { margin: 0; font-size: 15px; font-weight: 800; }
+  .lead { margin: 0; font-size: 14px; line-height: 1.7; color: #5F5A63; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+  .chip-yellow { background: #F2C14E; color: #3D3A40; }
+  .chip-green { background: #E4EFE8; color: #3E6A53; }
+  .chip-red { background: #FBE7E7; color: #8F2F31; }
+  .chip-gray { background: #EEE9E3; color: #6B6570; }
+  .menu { display: flex; flex-direction: column; gap: 12px; }
+  .menu-btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 72px; padding: 14px 18px; border: 1.5px solid #E5D9CC; border-radius: 16px; background: #FFFFFF; color: #3D3A40; font: inherit; text-align: left; cursor: pointer; }
+  .menu-btn .t { font-size: 17px; font-weight: 800; }
+  .menu-btn .s { font-size: 12px; color: #6B6570; margin-top: 4px; }
+  .menu-btn:disabled { background: #F4F1ED; color: #A19AA6; cursor: default; }
+  .school-list { display: flex; flex-direction: column; gap: 10px; }
+  .date-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #FFFFFF; border: 1.5px solid #E5D9CC; border-radius: 14px; padding: 10px 12px 10px 16px; }
+  .date-row .d { font-size: 17px; font-weight: 800; }
+  .date-row.off .d { color: #A19AA6; text-decoration: line-through; }
+  .toggle { display: flex; border: 1.5px solid #E5D9CC; border-radius: 999px; overflow: hidden; flex-shrink: 0; }
+  .toggle button { min-width: 64px; min-height: 40px; border: none; background: #FFFFFF; color: #6B6570; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .toggle button[aria-pressed="true"].on { background: #5E8F75; color: #FFFFFF; }
+  .toggle button[aria-pressed="true"].off { background: #B5474A; color: #FFFFFF; }
+  .x-btn { min-width: 64px; min-height: 40px; border: 1.5px solid #E5D9CC; border-radius: 999px; background: #FFFFFF; color: #8F2F31; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .add-row { display: flex; gap: 8px; }
+  input[type="date"], textarea { flex: 1; min-width: 0; min-height: 48px; padding: 8px 12px; border: 1.5px solid #E5D9CC; border-radius: 12px; background: #FFFFFF; color: #3D3A40; font: inherit; font-size: 16px; }
+  textarea { min-height: 88px; line-height: 1.6; resize: vertical; width: 100%; }
+  .small-btn { min-height: 48px; padding: 0 16px; border: 1.5px solid #C8604A; border-radius: 12px; background: #FFFFFF; color: #A94E3B; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+  .primary { min-height: 54px; border: none; border-radius: 999px; background: #C8604A; color: #FFFFFF; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; width: 100%; }
+  .primary:disabled { opacity: .6; cursor: wait; }
+  .secondary { min-height: 50px; border: 1.5px solid #C8604A; border-radius: 999px; background: #FFFFFF; color: #A94E3B; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; width: 100%; }
+  .link-btn { border: none; background: none; color: #6B6570; font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 0; align-self: flex-start; }
+  .card { background: #FFFFFF; border: 1.5px solid #E5D9CC; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .card .line { font-size: 16px; font-weight: 700; }
+  .help { margin: 0; font-size: 13px; line-height: 1.6; color: #5F5A63; }
+  .warn { margin: 0; font-size: 13px; font-weight: 700; color: #B5474A; line-height: 1.6; }
+  .notice { background: #FDEEE8; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.7; }
+  .ok-box { background: #E4EFE8; color: #3E6A53; border-radius: 12px; padding: 12px 14px; font-size: 14px; font-weight: 700; line-height: 1.6; }
+  .error-box { background: #FBE7E7; color: #8F2F31; border-radius: 12px; padding: 12px 14px; font-size: 14px; font-weight: 700; line-height: 1.6; }
+  .center { text-align: center; }
+  .spinner { width: 36px; height: 36px; border: 4px solid #F1E4D8; border-top-color: #E07A5F; border-radius: 50%; animation: spin 1s linear infinite; margin: 40px auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  :focus-visible { outline: 3px solid #E07A5F; outline-offset: 1px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="band" id="band">
+    <span class="hello" id="hello">まいすた 校舎フォーム</span>
+    <h1 id="title">読み込み中…</h1>
+  </header>
+  <main class="body" id="main">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="lead center">読み込み中です…</p>
+  </main>
+</div>
+
+<script>
+  // ===== 設定 =====
+  var LIFF_ID = '2012822916-EqmzeMbh';   // 本番用
+  var API_URL = 'https://script.google.com/macros/s/AKfycbxy6VhClzS7cpxpIh4A_IGhLsGI6iCjST2zOaGxCV93DIT2R4w1Ljn8drLLWK_N7uFf9Q/exec';
+  var DEFAULT_COUNT = 4, MAX_COUNT = 5;
+  var WD = ['日', '月', '火', '水', '木', '金', '土'];
+
+  // ===== 状態 =====
+  var params = {}, ctxType = '', home = null, current = null, sched = null;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function dateJp(key) { var p = key.split('-').map(Number); var d = new Date(p[0], p[1] - 1, p[2]); return p[1] + '/' + p[2] + '（' + WD[d.getDay()] + '）'; }
+  function setMain(html) { $('main').innerHTML = html; window.scrollTo(0, 0); }
+  function setBand(title, color) { $('title').textContent = title; $('band').style.background = color || '#E07A5F'; }
+  function loading(text) { setMain('<div class="spinner" aria-hidden="true"></div><p class="lead center">' + esc(text || '読み込み中です…') + '</p>'); }
+  function errorView(msg) { setMain('<div class="error-box">' + esc(msg) + '</div><button class="secondary" onclick="location.reload()">開き直す</button>'); }
+
+  function api(action, data) {
+    var body = Object.assign({ action: action, idToken: liff.getIDToken() }, data || {});
+    return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  }
+
+  // ===== 起動 =====
+  liff.init({ liffId: LIFF_ID }).then(function () {
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    var q = new URLSearchParams(location.search);
+    params = { school: q.get('school') || '', form: q.get('form') || '' };
+    try { ctxType = (liff.getContext() || {}).type || ''; } catch (e) { ctxType = ''; }
+    if (location.hash || location.search) history.replaceState(null, '', location.pathname);
+    return api('home').then(function (res) {
+      if (!res.ok && res.code === 'unregistered') return unregisteredView(res.name);
+      if (!res.ok) return errorView(res.message || '読み込めませんでした');
+      home = res;
+      $('hello').textContent = (res.name || '') + ' さん';
+      var pick = res.schools.filter(function (s) { return s.schoolId === params.school; })[0];
+      if (!pick && res.schools.length === 1) pick = res.schools[0];
+      if (pick) {
+        current = pick;
+        if (params.form === 'schedule') return openSchedule();
+        return homeView();
+      }
+      return schoolListView();
+    });
+  }).catch(function (e) {
+    errorView('うまく開けませんでした。LINEのアプリから開き直してください。（' + (e.message || e) + '）');
+  });
+
+  // ===== 画面：未登録 =====
+  function unregisteredView(name) {
+    setBand('未登録です');
+    setMain('<div class="notice">このLINEアカウント' + (name ? '（' + esc(name) + '）' : '') + 'は、まだ講師として登録されていません。<br>本部に「ミニアプリが未登録だった」と連絡してください。</div>');
+  }
+
+  // ===== 画面：校舎を選ぶ =====
+  function schoolListView() {
+    setBand('校舎を選んでください');
+    var html = '<div class="school-list">';
+    home.schools.forEach(function (s, i) {
+      html += '<button class="menu-btn" onclick="pickSchool(' + i + ')"><span><span class="t">' + esc(s.schoolName) + '</span></span><span aria-hidden="true">›</span></button>';
+    });
+    setMain(html + '</div>');
+  }
+  function pickSchool(i) { current = home.schools[i]; homeView(); }
+
+  // ===== 画面：ホーム =====
+  function homeView() {
+    setBand(current.schoolName, current.regionColor);
+    var s = current.schedule;
+    var chip = !s ? '<span class="chip chip-gray">予定なし</span>'
+      : s.submitted ? '<span class="chip chip-green">提出済み</span>'
+      : '<span class="chip chip-red">未提出・締切' + esc(s.deadlineLabel) + '</span>';
+    var html = '<div class="menu">' +
+      '<button class="menu-btn" onclick="openSchedule()"' + (s ? '' : ' disabled') + '><span><span class="t">レッスン日確認</span><div class="s">' + (s ? esc(s.monthLabel) + 'の予定' : 'まだ予定がありません') + '</div></span>' + chip + '</button>' +
+      '<button class="menu-btn" disabled><span><span class="t">レッスン報告</span><div class="s">準備中です</div></span><span class="chip chip-gray">準備中</span></button>' +
+      '<button class="menu-btn" disabled><span><span class="t">収支報告</span><div class="s">準備中です</div></span><span class="chip chip-gray">準備中</span></button>' +
+      '</div>';
+    if (home.schools.length > 1) html += '<button class="link-btn" onclick="schoolListView()">別の校舎を選ぶ</button>';
+    setMain(html);
+  }
+
+  // ===== 画面：レッスン日確認 =====
+  function draftKey() { return 'draft:schedule:' + current.schoolId + ':' + sched.view.monthKey; }
+  function saveDraft() { try { localStorage.setItem(draftKey(), JSON.stringify({ items: sched.items, note: sched.note })); } catch (e) {} }
+  function loadDraft() { try { return JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch (e) { return null; } }
+  function clearDraft() { try { localStorage.removeItem(draftKey()); } catch (e) {} }
+
+  function openSchedule() {
+    setBand(current.schoolName, current.regionColor);
+    loading();
+    var monthKey = current.schedule ? current.schedule.monthKey : '';
+    api('schedule', { schoolId: current.schoolId, monthKey: monthKey }).then(function (res) {
+      if (!res.ok) return errorView(res.message || '読み込めませんでした');
+      var v = res.view;
+      var items = v.candidates.map(function (d) { return { date: d, on: v.submitted ? v.confirmed.indexOf(d) >= 0 : true, extra: false }; });
+      if (v.submitted) v.confirmed.forEach(function (d) { if (v.candidates.indexOf(d) < 0) items.push({ date: d, on: true, extra: true }); });
+      sched = { view: v, items: items, note: v.note || '' };
+      var draft = v.canEdit ? loadDraft() : null;
+      if (draft && draft.items) { sched.items = draft.items; sched.note = draft.note || ''; sched.restored = true; }
+      scheduleView();
+    }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
+  }
+
+  function onDates() { return sched.items.filter(function (it) { return it.on; }).map(function (it) { return it.date; }).sort(); }
+
+  function scheduleView() {
+    var v = sched.view;
+    if (!v.canEdit) return scheduleReadOnly();
+    sched.items.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div>' +
+      '<h2>レッスン日の確認</h2>' +
+      '<p class="lead">予定の日にちを確認してください。お休みの日は「休み」に、追加の日があれば下から追加してください。<b>変更がなくても送信</b>をお願いします。（締切：' + esc(v.deadlineLabel) + '）</p>';
+    if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。締切までは直して送り直せます。</div>';
+    if (sched.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
+    html += '<div style="display:flex;flex-direction:column;gap:10px">';
+    sched.items.forEach(function (it, i) {
+      html += '<div class="date-row' + (it.on ? '' : ' off') + '"><span class="d">' + dateJp(it.date) + (it.extra ? ' <span class="chip chip-yellow">追加</span>' : '') + '</span>' +
+        (it.extra
+          ? '<button class="x-btn" onclick="removeItem(' + i + ')">取消</button>'
+          : '<span class="toggle"><button class="on" aria-pressed="' + it.on + '" onclick="setOn(' + i + ',true)">実施</button><button class="off" aria-pressed="' + !it.on + '" onclick="setOn(' + i + ',false)">休み</button></span>') +
+        '</div>';
+    });
+    html += '</div>';
+    var p = v.monthPrefix;
+    var last = new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate();
+    html += '<h3>日にちを追加する</h3><div class="add-row"><input type="date" id="addDate" min="' + p + '-01" max="' + p + '-' + last + '"><button class="small-btn" onclick="addItem()">追加</button></div><p class="warn hidden" id="addMsg"></p>';
+    var count = onDates().length;
+    html += '<h3>備考</h3><textarea id="note" placeholder="例：12/23は会場の都合でお休み" oninput="sched.note=this.value;saveDraft();updateCount()">' + esc(sched.note) + '</textarea>';
+    html += '<div class="card"><div class="line" id="countLine"></div><p class="warn hidden" id="countWarn"></p></div>';
+    html += '<p class="warn hidden" id="formMsg"></p><button class="primary" onclick="toConfirm()">確認する</button><button class="link-btn" onclick="homeView()">← もどる</button>';
+    setMain(html);
+    updateCount();
+  }
+
+  function updateCount() {
+    var n = onDates().length;
+    $('countLine').textContent = 'レッスン回数：' + n + '回';
+    var w = $('countWarn');
+    if (n > MAX_COUNT) { w.textContent = 'レッスンは' + MAX_COUNT + '回までにしてください。'; w.classList.remove('hidden'); }
+    else if (n !== DEFAULT_COUNT && !String(sched.note).trim()) { w.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; w.classList.remove('hidden'); }
+    else w.classList.add('hidden');
+  }
+  function setOn(i, on) { sched.items[i].on = on; saveDraft(); scheduleView(); }
+  function removeItem(i) { sched.items.splice(i, 1); saveDraft(); scheduleView(); }
+  function addItem() {
+    var d = $('addDate').value, m = $('addMsg');
+    m.classList.add('hidden');
+    if (!d) { m.textContent = '日にちを選んでください。'; m.classList.remove('hidden'); return; }
+    if (d.indexOf(sched.view.monthPrefix) !== 0) { m.textContent = sched.view.monthLabel + 'の日にちを選んでください。'; m.classList.remove('hidden'); return; }
+    var hit = sched.items.filter(function (it) { return it.date === d; })[0];
+    if (hit) { hit.on = true; } else { sched.items.push({ date: d, on: true, extra: true }); }
+    saveDraft(); scheduleView();
+  }
+
+  function toConfirm() {
+    var n = onDates().length, note = String(sched.note).trim(), msg = $('formMsg');
+    msg.classList.add('hidden');
+    if (n > MAX_COUNT) { msg.textContent = 'レッスンは' + MAX_COUNT + '回までにしてください。'; msg.classList.remove('hidden'); return; }
+    if (n !== DEFAULT_COUNT && !note) { msg.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; msg.classList.remove('hidden'); return; }
+    var v = sched.view;
+    var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div><h2>この内容で送信しますか？</h2><div class="card">';
+    if (n === 0) html += '<div class="line">' + esc(v.monthLabel) + 'はお休み（1ヶ月休講）</div>';
+    onDates().forEach(function (d, k) { html += '<div class="line">第' + (k + 1) + '回　' + dateJp(d) + '</div>'; });
+    if (note) html += '<p class="help">備考：' + esc(note) + '</p>';
+    html += '</div><p class="warn hidden" id="sendMsg"></p><button class="primary" id="sendBtn" onclick="submitSchedule()">この内容で送信</button><button class="secondary" onclick="scheduleView()">修正する</button>';
+    setMain(html);
+  }
+
+  function submitSchedule() {
+    var btn = $('sendBtn'); btn.disabled = true; btn.textContent = '送信中…';
+    var dates = onDates(), note = String(sched.note).trim();
+    api('submitSchedule', { schoolId: current.schoolId, monthKey: sched.view.monthKey, count: dates.length, dates: dates, note: note })
+      .then(function (res) {
+        if (!res.ok) { var m = $('sendMsg'); m.textContent = res.message || '送信できませんでした'; m.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'この内容で送信'; return; }
+        clearDraft();
+        if (current.schedule) current.schedule.submitted = true;
+        doneView(dates, note);
+      })
+      .catch(function () { var m = $('sendMsg'); m.textContent = '通信できませんでした。もう一度押してください。'; m.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'この内容で送信'; });
+  }
+
+  function shareText(dates, note) {
+    var v = sched.view, lines = ['📅 ' + v.monthLabel + 'のレッスン日（' + current.schoolName + '）'];
+    if (!dates.length) lines.push(v.monthLabel + 'はお休み（1ヶ月休講）');
+    dates.forEach(function (d) { lines.push('・' + dateJp(d)); });
+    if (note) lines.push('', '備考：' + note);
+    return lines.join('\n');
+  }
+
+  function doneView(dates, note) {
+    var inChat = ctxType === 'group' || ctxType === 'room';
+    var html = '<div class="ok-box">✅ 送信しました。ありがとうございます！</div>' +
+      '<h2>グループに共有してください</h2>' +
+      '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(shareText(dates, note)) + '</p></div>';
+    if (inChat) {
+      html += '<p class="lead">ボタンを押すと、このグループにあなたの名前で投稿されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに共有する</button>';
+    } else {
+      html += '<div class="notice">送り先を選ぶ画面で、<b>「' + esc(current.schoolName) + '」の報告グループ</b>を選んでください。</div><button class="primary" id="shareBtn" onclick="sharePick()">グループに共有する</button>';
+    }
+    html += '<p class="help" id="shareMsg"></p><button class="link-btn" onclick="homeView()">← ホームへ</button>';
+    sched.lastShare = shareText(dates, note);
+    setMain(html);
+  }
+
+  function shareDirect() {
+    var b = $('shareBtn'); b.disabled = true;
+    liff.sendMessages([{ type: 'text', text: sched.lastShare }])
+      .then(function () { $('shareMsg').textContent = '共有しました！この画面は閉じて大丈夫です。'; b.textContent = '共有しました'; })
+      .catch(function (e) { b.disabled = false; $('shareMsg').textContent = '共有できませんでした（' + (e.message || e) + '）。もう一度押すか、下のボタンで送り先を選んでください。'; $('shareMsg').insertAdjacentHTML('afterend', '<button class="secondary" onclick="sharePick()">送り先を選んで共有する</button>'); });
+  }
+  function sharePick() {
+    if (!liff.isApiAvailable('shareTargetPicker')) { $('shareMsg').textContent = 'この端末では共有画面が使えません。グループに手で連絡してください。'; return; }
+    liff.shareTargetPicker([{ type: 'text', text: sched.lastShare }])
+      .then(function (res) { $('shareMsg').textContent = res ? '共有しました！この画面は閉じて大丈夫です。' : 'キャンセルしました。もう一度押すと共有できます。'; })
+      .catch(function (e) { $('shareMsg').textContent = '共有できませんでした（' + (e.message || e) + '）'; });
+  }
+
+  function scheduleReadOnly() {
+    var v = sched.view;
+    var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div><h2>レッスン日の確認</h2>' +
+      '<div class="notice">締切（' + esc(v.deadlineLabel) + '）を過ぎたため、ここからは変更できません。変更があるときは本部へ連絡してください。</div><div class="card">';
+    var list = v.submitted ? v.confirmed : v.candidates;
+    html += '<p class="help">' + (v.submitted ? '提出済みの日程' : '予定（未提出）') + '</p>';
+    list.forEach(function (d) { html += '<div class="line">' + dateJp(d) + '</div>'; });
+    if (v.note) html += '<p class="help">備考：' + esc(v.note) + '</p>';
+    setMain(html + '</div><button class="link-btn" onclick="homeView()">← もどる</button>');
+  }
+</script>
+</body>
+</html>
