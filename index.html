@@ -79,7 +79,7 @@
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
 
   // ===== 状態 =====
-  var params = {}, ctxType = '', home = null, current = null, sched = null;
+  var params = {}, ctxType = '', home = null, current = null, sched = null, notMine = null;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -102,12 +102,13 @@
     params = { school: q.get('school') || '', form: q.get('form') || '' };
     try { ctxType = (liff.getContext() || {}).type || ''; } catch (e) { ctxType = ''; }
     if (location.hash || location.search) history.replaceState(null, '', location.pathname);
-    return api('home').then(function (res) {
+    return api('home', { schoolId: params.school }).then(function (res) {
       if (!res.ok && res.code === 'unregistered') return unregisteredView(res.name);
       if (!res.ok) return errorView(res.message || '読み込めませんでした');
       home = res;
       $('hello').textContent = (res.name || '') + ' さん';
       var pick = res.schools.filter(function (s) { return s.schoolId === params.school; })[0];
+      if (res.notMine) { notMine = res.notMine; return schoolListView(); }
       if (!pick && res.schools.length === 1) pick = res.schools[0];
       if (pick) {
         current = pick;
@@ -129,7 +130,8 @@
   // ===== 画面：校舎を選ぶ =====
   function schoolListView() {
     setBand('校舎を選んでください');
-    var html = '<div class="school-list">';
+    var html = notMine ? '<div class="notice">このリンクの校舎（' + esc(notMine.schoolName || notMine.schoolId) + '）は、あなたの担当として登録されていません。担当の校舎を選んでください。<br>担当が違う場合は本部に連絡してください。</div>' : '';
+    html += '<div class="school-list">';
     home.schools.forEach(function (s, i) {
       html += '<button class="menu-btn" onclick="pickSchool(' + i + ')"><span><span class="t">' + esc(s.schoolName) + '</span></span><span aria-hidden="true">›</span></button>';
     });
