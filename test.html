@@ -385,7 +385,7 @@
         (off ? '' : '<p class="help" style="margin-top:-4px">※体験など、いないときも「0」を入れてください。</p>');
       if (!off) {
         html += '<p class="help" id="sum' + i + '"></p>' +
-          '<div><h3 style="margin-bottom:6px">レッスン内容（任意）</h3><textarea placeholder="例：新曲の振り入れ（サビまで）" oninput="setRep(' + i + ',\'content\',this.value,true)">' + esc(c.content) + '</textarea></div>';
+          '<div><h3 style="margin-bottom:6px">レッスン内容</h3><textarea placeholder="例：新曲の振り入れ（サビまで）" oninput="setRep(' + i + ',\'content\',this.value,true)">' + esc(c.content) + '</textarea></div>';
       } else {
         html += '<div><h3 style="margin-bottom:6px">休講理由</h3><textarea placeholder="例：体育館の点検のため" oninput="setRep(' + i + ',\'reason\',this.value,true)">' + esc(c.reason) + '</textarea></div>';
       }
