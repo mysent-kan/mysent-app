@@ -184,8 +184,8 @@
     var last = new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate();
     var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div>' +
       '<h2>レッスン日の確認</h2>' +
-      '<p class="lead">' + esc(v.monthLabel) + 'のレッスン日を確認してください。違う日があるときだけ「変更」を押して日付を選び直してください。回数が変わるときは「削除」「＋回を追加」で調整してください。<b>変更がなくても送信</b>をお願いします。（締切：' + esc(v.deadlineLabel) + '）</p>';
-    if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。締切までは直して送り直せます。</div>';
+      '<p class="lead">' + esc(v.monthLabel) + 'のレッスン日を確認してください。違う日があるときだけ「変更」を押して日付を選び直してください。回数が変わるときは「削除」「＋回を追加」で調整してください。' + (v.submitted ? '<b>変更がある場合だけ</b>送り直してください。' : '<b>変更がなくても送信</b>をお願いします。') + '（締切：' + esc(v.deadlineLabel) + '）</p>';
+    if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。変更があれば締切まで直して送り直せます。</div>';
     if (sched.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
     html += '<div style="display:flex;flex-direction:column;gap:10px">';
     sched.dates.forEach(function (d, i) {
@@ -206,7 +206,7 @@
     if (sched.dates.length < MAX_COUNT) html += '<button class="secondary" onclick="addDate()">＋ 回を追加</button>';
     html += '<h3>備考</h3><textarea id="note" placeholder="例：12/23は会場の都合で12/22に変更" oninput="sched.note=this.value;saveDraft();updateCount()">' + esc(sched.note) + '</textarea>';
     html += '<div class="card"><div class="line" id="countLine"></div><p class="warn hidden" id="countWarn"></p></div>';
-    html += '<p class="warn hidden" id="formMsg"></p><button class="primary" onclick="toConfirm()">' + (isUnchanged() ? '変更なしで確認する' : '確認する') + '</button><button class="link-btn" onclick="homeView()">← もどる</button>';
+    html += '<p class="warn hidden" id="formMsg"></p><div id="submitArea" style="display:flex;flex-direction:column;gap:10px"></div><button class="link-btn" onclick="homeView()">← もどる</button>';
     setMain(html);
     updateCount();
   }
@@ -217,6 +217,10 @@
     var w = $('countWarn');
     if (n !== DEFAULT_COUNT && !String(sched.note).trim()) { w.textContent = n === 0 ? 'お休みの理由を備考に書いてください。' : '回数が' + DEFAULT_COUNT + '回ではない理由を備考に書いてください。'; w.classList.remove('hidden'); }
     else w.classList.add('hidden');
+    var v = sched.view, changed = !isUnchanged() || String(sched.note).trim() !== String(v.note || '').trim();
+    $('submitArea').innerHTML = (v.submitted && !changed)
+      ? '<div class="ok-box" style="text-align:center">提出済みの内容から変更がなければ、送り直しは不要です。</div>'
+      : '<button class="primary" onclick="toConfirm()">' + (v.submitted ? '変更内容を確認する' : '確認する') + '</button>';
   }
   function setDate(i, val) { if (!val) return; sched.dates[i] = val; sched.editing = null; saveDraft(); scheduleView(); }
   function editDate(i) { sched.editing = i; scheduleView(); var e = $('edit' + i); if (e) { e.focus(); try { e.showPicker(); } catch (x) {} } }
