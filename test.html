@@ -382,7 +382,7 @@
         '<div class="toggle"><button class="on" aria-pressed="' + (!off) + '" onclick="setHeld(' + i + ',true)">実施</button><button class="off" aria-pressed="' + off + '" onclick="setHeld(' + i + ',false)">休講</button></div></div>';
       html += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;opacity:' + (off ? '.45' : '1') + '">' +
         numField(i, 'enrolled', '在籍', c.enrolled, off) + numField(i, 'present', '参加', c.present, off) + numField(i, 'absent', '休み', c.absent, off) + numField(i, 'trial', '体験', c.trial, off) + '</div>' +
-        (off ? '' : '<p class="help" style="margin-top:-4px">※体験など、いないときも「0」を入れてください。</p>');
+        (off ? '' : '<p class="help" style="margin-top:-4px">※休みや体験者がいないときは「0」を入れてください。</p>');
       if (!off) {
         html += '<p class="help" id="sum' + i + '"></p>' +
           '<div><h3 style="margin-bottom:6px">レッスン内容</h3><textarea placeholder="例：新曲の振り入れ（サビまで）" oninput="setRep(' + i + ',\'content\',this.value,true)">' + esc(c.content) + '</textarea></div>';
