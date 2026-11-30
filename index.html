@@ -276,8 +276,8 @@
       '<h2>グループに共有してください</h2>' +
       '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(shareText(dates, note)) + '</p></div>';
     if (inChat) {
-      html += '<div class="notice"><b>「' + esc(current.schoolName) + '」の報告グループ</b>から開いていない場合は、下の「別のグループを選んで送る」から送り先を選んでください。</div>' +
-        '<p class="lead">「このグループに共有する」を押すと、このアプリを開いたグループにあなたの名前で投稿されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに共有する</button>' +
+      html += '<p class="lead">「このグループに共有する」を押すと、このアプリを開いたグループにあなたの名前で投稿されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに共有する</button>' +
+        '<p class="help" style="margin-top:16px">「' + esc(current.schoolName) + '」の報告グループから開いていない場合は、こちらから送り先を選んでください。</p>' +
         '<button class="secondary" onclick="sharePick()">別のグループを選んで送る</button>';
     } else {
       html += '<div class="notice">送り先を選ぶ画面で、<b>「' + esc(current.schoolName) + '」の報告グループ</b>を選んでください。</div><button class="primary" id="shareBtn" onclick="sharePick()">グループに共有する</button>';
