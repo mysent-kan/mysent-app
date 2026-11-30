@@ -381,10 +381,11 @@
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div><div class="help">' + esc(c.start) + '〜' + esc(c.end) + '</div></div>' +
         '<div class="toggle"><button class="on" aria-pressed="' + (!off) + '" onclick="setHeld(' + i + ',true)">実施</button><button class="off" aria-pressed="' + off + '" onclick="setHeld(' + i + ',false)">休講</button></div></div>';
       html += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;opacity:' + (off ? '.45' : '1') + '">' +
-        numField(i, 'enrolled', '在籍', c.enrolled, off) + numField(i, 'present', '参加', c.present, off) + numField(i, 'absent', '休み', c.absent, off) + numField(i, 'trial', '体験', c.trial, off) + '</div>';
+        numField(i, 'enrolled', '在籍', c.enrolled, off) + numField(i, 'present', '参加', c.present, off) + numField(i, 'absent', '休み', c.absent, off) + numField(i, 'trial', '体験', c.trial, off) + '</div>' +
+        (off ? '' : '<p class="help" style="margin-top:-4px">※体験など、いないときも「0」を入れてください。</p>');
       if (!off) {
         html += '<p class="help" id="sum' + i + '"></p>' +
-          '<div><h3 style="margin-bottom:6px">レッスン内容</h3><textarea placeholder="例：新曲の振り入れ（サビまで）" oninput="setRep(' + i + ',\'content\',this.value,true)">' + esc(c.content) + '</textarea></div>';
+          '<div><h3 style="margin-bottom:6px">レッスン内容（任意）</h3><textarea placeholder="例：新曲の振り入れ（サビまで）" oninput="setRep(' + i + ',\'content\',this.value,true)">' + esc(c.content) + '</textarea></div>';
       } else {
         html += '<div><h3 style="margin-bottom:6px">休講理由</h3><textarea placeholder="例：体育館の点検のため" oninput="setRep(' + i + ',\'reason\',this.value,true)">' + esc(c.reason) + '</textarea></div>';
       }
@@ -423,7 +424,6 @@
       var lab = { enrolled: '在籍', present: '参加', absent: '休み', trial: '体験' };
       for (var k in lab) if (!isCount(c[k])) return bad(c.name + 'の「' + lab[k] + '」を数字で入れてください（いないときは0）。');
       if (Number(c.present) + Number(c.absent) !== Number(c.enrolled)) return bad(c.name + '：参加＋休みが在籍の人数と合いません。');
-      if (!String(c.content).trim()) return bad(c.name + 'のレッスン内容を書いてください。');
     }
     var text = reportText();
     var html = '<div><span class="chip chip-yellow">' + esc(rep.view.label) + '</span></div><h2>この内容で送信しますか？</h2>' +
@@ -438,7 +438,8 @@
     rep.classes.forEach(function (c) {
       lines.push('');
       if (!c.held) { lines.push('☆' + c.name + '　休講', '【休講理由】', String(c.reason).trim()); return; }
-      lines.push('☆' + c.name + '（在籍者 ' + c.enrolled + '名）', '参加者　' + c.present + '名', '休み　' + c.absent + '名', '体験　' + c.trial + '名', '', '【レッスン内容】', String(c.content).trim());
+      lines.push('☆' + c.name + '（在籍者 ' + c.enrolled + '名）', '参加者　' + c.present + '名', '休み　' + c.absent + '名', '体験　' + c.trial + '名');
+      if (String(c.content).trim()) lines.push('', '【レッスン内容】', String(c.content).trim());
     });
     if (String(rep.note).trim()) lines.push('', '【連絡事項】', String(rep.note).trim());
     return lines.join('\n');
