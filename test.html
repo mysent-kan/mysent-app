@@ -163,7 +163,7 @@
       : s.submitted ? '<span class="chip chip-green">提出済み</span>'
       : '<span class="chip chip-red">未提出・締切' + esc(s.deadlineLabel) + '</span>';
     var html = '<div class="menu">' +
-      '<button class="menu-btn" onclick="openSchedule()"' + (s ? '' : ' disabled') + '><span><span class="t">レッスン日確認</span><div class="s">' + (s ? esc(s.monthLabel) + 'の予定' : 'まだ予定がありません') + '</div></span>' + chip + '</button>' +
+      '<button class="menu-btn" onclick="openSchedule()"' + (s ? '' : ' disabled') + '><span><span class="t">翌月レッスン日確認</span><div class="s">' + (s ? esc(s.monthLabel) + 'の予定' : 'まだ予定がありません') + '</div></span>' + chip + '</button>' +
       reportMenuBtn() +
       '<button class="menu-btn" disabled><span><span class="t">収支報告</span><div class="s">準備中です</div></span><span class="chip chip-gray">準備中</span></button>' +
       '</div>';
@@ -209,7 +209,7 @@
     var p = v.monthPrefix;
     var last = new Date(Number(p.slice(0, 4)), Number(p.slice(5, 7)), 0).getDate();
     var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div>' +
-      '<h2>レッスン日の確認</h2>' +
+      '<h2>翌月レッスン日確認</h2>' +
       '<p class="lead">' + esc(v.monthLabel) + 'のレッスン日を確認してください。違う日があるときだけ「変更」を押して日付を選び直してください。回数が変わるときは「削除」「＋回を追加」で調整してください。' + (v.submitted ? '<b>変更がある場合だけ</b>送り直してください。' : '<b>変更がなくても送信</b>をお願いします。') + '（締切：' + esc(v.deadlineLabel) + '）</p>';
     if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。変更があれば締切まで直して送り直せます。</div>';
     if (sched.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
@@ -479,7 +479,7 @@
 
   function scheduleReadOnly() {
     var v = sched.view;
-    var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div><h2>レッスン日の確認</h2>' +
+    var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '</span></div><h2>翌月レッスン日確認</h2>' +
       '<div class="notice">締切（' + esc(v.deadlineLabel) + '）を過ぎたため、ここからは変更できません。変更があるときは本部へ連絡してください。</div><div class="card">';
     var list = v.submitted ? v.confirmed : v.candidates;
     html += '<p class="help">' + (v.submitted ? '提出済みの日程' : '予定（未提出）') + '</p>';
