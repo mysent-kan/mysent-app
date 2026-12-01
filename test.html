@@ -95,6 +95,21 @@
       .then(function (r) { return r.json(); });
   }
 
+  // ===== 書きかけの掃除（先月以前の分を消す） =====
+  function cleanOldDrafts() {
+    try {
+      var now = new Date(), ym = now.getFullYear() * 100 + now.getMonth() + 1, del = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('draft:') !== 0) continue;
+        var m = k.match(/(\d{4})[\/-](\d{2})(?:-\d{2})?$/);
+        if (!m || Number(m[1]) * 100 + Number(m[2]) < ym) del.push(k);
+      }
+      del.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+  }
+  cleanOldDrafts();
+
   // ===== 起動 =====
   liff.init({ liffId: LIFF_ID }).then(function () {
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
@@ -300,16 +315,18 @@
     return html;
   }
 
+  function doneMsg(t) { var m = $('shareMsg'); m.textContent = t; m.style.fontWeight = '800'; m.style.fontSize = '15px'; m.style.color = '#3E6A53'; }
+
   function shareDirect() {
     var b = $('shareBtn'); b.disabled = true;
     liff.sendMessages([{ type: 'text', text: lastShare }])
-      .then(function () { $('shareMsg').textContent = '報告しました！この画面は閉じて大丈夫です。'; b.textContent = '報告しました'; })
+      .then(function () { doneMsg('報告しました！この画面は閉じて大丈夫です。'); b.textContent = '報告しました'; })
       .catch(function (e) { b.disabled = false; $('shareMsg').textContent = '報告できませんでした（' + (e.message || e) + '）。もう一度押すか、「別のグループを選んで送る」から送ってください。'; });
   }
   function sharePick() {
     if (!liff.isApiAvailable('shareTargetPicker')) { $('shareMsg').textContent = 'この端末では送り先を選ぶ画面が使えません。グループに手で連絡してください。'; return; }
     liff.shareTargetPicker([{ type: 'text', text: lastShare }])
-      .then(function (res) { $('shareMsg').textContent = res ? '報告しました！この画面は閉じて大丈夫です。' : 'キャンセルしました。もう一度押すと報告できます。'; })
+      .then(function (res) { if (res) doneMsg('報告しました！この画面は閉じて大丈夫です。'); else $('shareMsg').textContent = 'キャンセルしました。もう一度押すと報告できます。'; })
       .catch(function (e) { $('shareMsg').textContent = '報告できませんでした（' + (e.message || e) + '）'; });
   }
 
