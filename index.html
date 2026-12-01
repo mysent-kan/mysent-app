@@ -245,7 +245,7 @@
     else w.classList.add('hidden');
     var v = sched.view, changed = !isUnchanged() || String(sched.note).trim() !== String(v.note || '').trim();
     $('submitArea').innerHTML = (v.submitted && !changed)
-      ? '<div class="ok-box" style="text-align:center">提出済みの内容から変更がなければ、送り直しは不要です。</div>'
+      ? '<div class="ok-box" style="text-align:center">提出済みの内容から変更がなければ、送り直しは不要です。</div><button class="secondary" onclick="reshareSchedule()">グループに報告し直す</button>'
       : '<button class="primary" onclick="toConfirm()">' + (v.submitted ? '変更内容を確認する' : '確認する') + '</button>';
   }
   function setDate(i, val) { if (!val) return; sched.dates[i] = val; sched.editing = null; saveDraft(); scheduleView(); }
@@ -299,9 +299,15 @@
     setMain(shareBlock(lastShare));
   }
 
-  function shareBlock(text) {
+  function reshareSchedule() {
+    var v = sched.view;
+    lastShare = shareText((v.submitted ? v.confirmed : v.candidates).slice().sort(), v.note || '');
+    setMain(shareBlock(lastShare, '提出済みの内容です。グループにまだ報告していなければ、下のボタンから報告してください。'));
+  }
+
+  function shareBlock(text, top) {
     var inChat = ctxType === 'group' || ctxType === 'room';
-    var html = '<div class="ok-box">✅ 送信しました。あと1ステップです！</div>' +
+    var html = '<div class="ok-box">' + (top ? esc(top) : '✅ 送信しました。あと1ステップです！') + '</div>' +
       '<h2>⚠️ グループに報告してください</h2>' +
       '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(text) + '</p></div>';
     if (inChat) {
@@ -485,7 +491,9 @@
     html += '<p class="help">' + (v.submitted ? '提出済みの日程' : '予定（未提出）') + '</p>';
     list.forEach(function (d) { html += '<div class="line">' + dateJp(d) + '</div>'; });
     if (v.note) html += '<p class="help">備考：' + esc(v.note) + '</p>';
-    setMain(html + '</div><button class="link-btn" onclick="homeView()">← もどる</button>');
+    html += '</div>';
+    if (v.submitted) html += '<button class="secondary" onclick="reshareSchedule()">グループに報告し直す</button>';
+    setMain(html + '<button class="link-btn" onclick="homeView()">← もどる</button>');
   }
 </script>
 </body>
