@@ -287,14 +287,14 @@
   function shareBlock(text) {
     var inChat = ctxType === 'group' || ctxType === 'room';
     var html = '<div class="ok-box">✅ 送信しました。ありがとうございます！</div>' +
-      '<h2>グループに共有してください</h2>' +
+      '<h2>⚠️ グループに報告してください</h2>' +
       '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(text) + '</p></div>';
     if (inChat) {
-      html += '<p class="lead">「このグループに共有する」を押すと、このフォームを開いた報告用のLINEグループに上記の内容が送信されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに共有する</button>' +
+      html += '<p class="lead">「このグループに報告する」を押すと、このフォームを開いた報告用のLINEグループに上記の内容が送信されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに報告する</button>' +
         '<p class="help" style="margin-top:16px">「' + esc(current.schoolName) + '」の報告グループから開いていない場合は、こちらから送り先を選んでください。</p>' +
         '<button class="secondary" onclick="sharePick()">別のグループを選んで送る</button>';
     } else {
-      html += '<div class="notice">送り先を選ぶ画面で、<b>「' + esc(current.schoolName) + '」の報告グループ</b>を選んでください。</div><button class="primary" id="shareBtn" onclick="sharePick()">グループに共有する</button>';
+      html += '<div class="notice">送り先を選ぶ画面で、<b>「' + esc(current.schoolName) + '」の報告グループ</b>を選んでください。</div><button class="primary" id="shareBtn" onclick="sharePick()">グループに報告する</button>';
     }
     html += '<p class="help" id="shareMsg"></p><button class="link-btn" onclick="homeView()">← ホームへ</button>';
     return html;
@@ -303,14 +303,14 @@
   function shareDirect() {
     var b = $('shareBtn'); b.disabled = true;
     liff.sendMessages([{ type: 'text', text: lastShare }])
-      .then(function () { $('shareMsg').textContent = '共有しました！この画面は閉じて大丈夫です。'; b.textContent = '共有しました'; })
-      .catch(function (e) { b.disabled = false; $('shareMsg').textContent = '共有できませんでした（' + (e.message || e) + '）。もう一度押すか、「別のグループを選んで送る」から送ってください。'; });
+      .then(function () { $('shareMsg').textContent = '報告しました！この画面は閉じて大丈夫です。'; b.textContent = '報告しました'; })
+      .catch(function (e) { b.disabled = false; $('shareMsg').textContent = '報告できませんでした（' + (e.message || e) + '）。もう一度押すか、「別のグループを選んで送る」から送ってください。'; });
   }
   function sharePick() {
-    if (!liff.isApiAvailable('shareTargetPicker')) { $('shareMsg').textContent = 'この端末では共有画面が使えません。グループに手で連絡してください。'; return; }
+    if (!liff.isApiAvailable('shareTargetPicker')) { $('shareMsg').textContent = 'この端末では送り先を選ぶ画面が使えません。グループに手で連絡してください。'; return; }
     liff.shareTargetPicker([{ type: 'text', text: lastShare }])
-      .then(function (res) { $('shareMsg').textContent = res ? '共有しました！この画面は閉じて大丈夫です。' : 'キャンセルしました。もう一度押すと共有できます。'; })
-      .catch(function (e) { $('shareMsg').textContent = '共有できませんでした（' + (e.message || e) + '）'; });
+      .then(function (res) { $('shareMsg').textContent = res ? '報告しました！この画面は閉じて大丈夫です。' : 'キャンセルしました。もう一度押すと報告できます。'; })
+      .catch(function (e) { $('shareMsg').textContent = '報告できませんでした（' + (e.message || e) + '）'; });
   }
 
 
