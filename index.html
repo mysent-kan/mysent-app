@@ -79,7 +79,7 @@
   var WD = ['日', '月', '火', '水', '木', '金', '土'];
 
   // ===== 状態 =====
-  var params = {}, ctxType = '', home = null, current = null, sched = null, notMine = null;
+  var params = {}, ctxType = '', home = null, current = null, sched = null, notMine = null, rep = null, lastShare = '';
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -94,6 +94,21 @@
     return fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json(); });
   }
+
+  // ===== 書きかけの掃除（先月以前の分を消す） =====
+  function cleanOldDrafts() {
+    try {
+      var now = new Date(), ym = now.getFullYear() * 100 + now.getMonth() + 1, del = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.indexOf('draft:') !== 0) continue;
+        var m = k.match(/(\d{4})[\/-](\d{2})(?:-\d{2})?$/);
+        if (!m || Number(m[1]) * 100 + Number(m[2]) < ym) del.push(k);
+      }
+      del.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) {}
+  }
+  cleanOldDrafts();
 
   // ===== 起動 =====
   liff.init({ liffId: LIFF_ID }).then(function () {
@@ -113,6 +128,7 @@
       if (pick) {
         current = pick;
         if (params.form === 'schedule') return openSchedule();
+        if (params.form === 'report') return openReportList();
         return homeView();
       }
       return schoolListView();
@@ -148,11 +164,19 @@
       : '<span class="chip chip-red">未提出・締切' + esc(s.deadlineLabel) + '</span>';
     var html = '<div class="menu">' +
       '<button class="menu-btn" onclick="openSchedule()"' + (s ? '' : ' disabled') + '><span><span class="t">レッスン日確認</span><div class="s">' + (s ? esc(s.monthLabel) + 'の予定' : 'まだ予定がありません') + '</div></span>' + chip + '</button>' +
-      '<button class="menu-btn" disabled><span><span class="t">レッスン報告</span><div class="s">準備中です</div></span><span class="chip chip-gray">準備中</span></button>' +
+      reportMenuBtn() +
       '<button class="menu-btn" disabled><span><span class="t">収支報告</span><div class="s">準備中です</div></span><span class="chip chip-gray">準備中</span></button>' +
       '</div>';
     if (home.schools.length > 1) html += '<button class="link-btn" onclick="schoolListView()">別の校舎を選ぶ</button>';
     setMain(html);
+  }
+
+  function reportMenuBtn() {
+    var r = current.report;
+    if (!r || !r.hasClasses) return '<button class="menu-btn" disabled><span><span class="t">レッスン報告</span><div class="s">' + (r ? 'クラスが登録されていません' : '読み込めませんでした') + '</div></span><span class="chip chip-gray">—</span></button>';
+    var chip = r.pending ? '<span class="chip chip-red">未報告 ' + r.pending + '件</span>'
+      : r.opened ? '<span class="chip chip-green">報告済み</span>' : '<span class="chip chip-gray">まだありません</span>';
+    return '<button class="menu-btn" onclick="openReportList()"><span><span class="t">レッスン報告</span><div class="s">' + esc(r.monthLabel) + 'のレッスン</div></span>' + chip + '</button>';
   }
 
   // ===== 画面：レッスン日確認 =====
@@ -271,33 +295,186 @@
   }
 
   function doneView(dates, note) {
+    lastShare = shareText(dates, note);
+    setMain(shareBlock(lastShare));
+  }
+
+  function shareBlock(text) {
     var inChat = ctxType === 'group' || ctxType === 'room';
-    var html = '<div class="ok-box">✅ 送信しました。ありがとうございます！</div>' +
-      '<h2>グループに共有してください</h2>' +
-      '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(shareText(dates, note)) + '</p></div>';
+    var html = '<div class="ok-box">✅ 送信しました。あと1ステップです！</div>' +
+      '<h2>⚠️ グループに報告してください</h2>' +
+      '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(text) + '</p></div>';
     if (inChat) {
-      html += '<p class="lead">「このグループに共有する」を押すと、このフォームを開いた報告用のLINEグループに上記の内容が送信されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに共有する</button>' +
+      html += '<p class="lead">「このグループに報告する」を押すと、このフォームを開いた報告用のLINEグループに上記の内容が送信されます。</p><button class="primary" id="shareBtn" onclick="shareDirect()">このグループに報告する</button>' +
         '<p class="help" style="margin-top:16px">「' + esc(current.schoolName) + '」の報告グループから開いていない場合は、こちらから送り先を選んでください。</p>' +
         '<button class="secondary" onclick="sharePick()">別のグループを選んで送る</button>';
     } else {
-      html += '<div class="notice">送り先を選ぶ画面で、<b>「' + esc(current.schoolName) + '」の報告グループ</b>を選んでください。</div><button class="primary" id="shareBtn" onclick="sharePick()">グループに共有する</button>';
+      html += '<div class="notice">送り先を選ぶ画面で、<b>「' + esc(current.schoolName) + '」の報告グループ</b>を選んでください。</div><button class="primary" id="shareBtn" onclick="sharePick()">グループに報告する</button>';
     }
     html += '<p class="help" id="shareMsg"></p><button class="link-btn" onclick="homeView()">← ホームへ</button>';
-    sched.lastShare = shareText(dates, note);
-    setMain(html);
+    return html;
   }
+
+  function doneMsg(t) { var m = $('shareMsg'); m.textContent = t; m.style.fontWeight = '800'; m.style.fontSize = '15px'; m.style.color = '#3E6A53'; }
 
   function shareDirect() {
     var b = $('shareBtn'); b.disabled = true;
-    liff.sendMessages([{ type: 'text', text: sched.lastShare }])
-      .then(function () { $('shareMsg').textContent = '共有しました！この画面は閉じて大丈夫です。'; b.textContent = '共有しました'; })
-      .catch(function (e) { b.disabled = false; $('shareMsg').textContent = '共有できませんでした（' + (e.message || e) + '）。もう一度押すか、「別のグループを選んで送る」から送ってください。'; });
+    liff.sendMessages([{ type: 'text', text: lastShare }])
+      .then(function () { doneMsg('報告しました！この画面は閉じて大丈夫です。'); b.textContent = '報告しました'; })
+      .catch(function (e) { b.disabled = false; $('shareMsg').textContent = '報告できませんでした（' + (e.message || e) + '）。もう一度押すか、「別のグループを選んで送る」から送ってください。'; });
   }
   function sharePick() {
-    if (!liff.isApiAvailable('shareTargetPicker')) { $('shareMsg').textContent = 'この端末では共有画面が使えません。グループに手で連絡してください。'; return; }
-    liff.shareTargetPicker([{ type: 'text', text: sched.lastShare }])
-      .then(function (res) { $('shareMsg').textContent = res ? '共有しました！この画面は閉じて大丈夫です。' : 'キャンセルしました。もう一度押すと共有できます。'; })
-      .catch(function (e) { $('shareMsg').textContent = '共有できませんでした（' + (e.message || e) + '）'; });
+    if (!liff.isApiAvailable('shareTargetPicker')) { $('shareMsg').textContent = 'この端末では送り先を選ぶ画面が使えません。グループに手で連絡してください。'; return; }
+    liff.shareTargetPicker([{ type: 'text', text: lastShare }])
+      .then(function (res) { if (res) doneMsg('報告しました！この画面は閉じて大丈夫です。'); else $('shareMsg').textContent = 'キャンセルしました。もう一度押すと報告できます。'; })
+      .catch(function (e) { $('shareMsg').textContent = '報告できませんでした（' + (e.message || e) + '）'; });
+  }
+
+
+  // ===== 画面：レッスン報告 =====
+  function openReportList() {
+    setBand(current.schoolName, current.regionColor);
+    loading();
+    api('reportList', { schoolId: current.schoolId }).then(function (res) {
+      if (!res.ok) return errorView(res.message || '読み込めませんでした');
+      rep = { list: res.list };
+      reportListView();
+    }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
+  }
+
+  function reportListView() {
+    var l = rep.list;
+    var html = '<div><span class="chip chip-yellow">' + esc(l.monthLabel) + '</span></div><h2>レッスン報告</h2>' +
+      '<p class="lead">報告するレッスン日を選んでください。レッスン当日から報告できます。送ったあとも、' + esc(l.monthLabel) + 'の月末までは直せます。</p>';
+    if (!l.lessons.length) html += '<div class="notice">' + esc(l.monthLabel) + 'のレッスン日が登録されていません。本部へ連絡してください。</div>';
+    html += '<div class="school-list">';
+    l.lessons.forEach(function (x) {
+      var chip = !x.open ? '<span class="chip chip-gray">まだです</span>'
+        : x.reported ? '<span class="chip chip-green">報告済み ' + esc(x.reportedAt) + '</span>'
+        : '<span class="chip chip-red">未報告</span>';
+      html += '<button class="menu-btn"' + (x.open ? ' onclick="openReport(\'' + x.date + '\')"' : ' disabled') + '><span><span class="t">' + esc(x.label) + '</span>' +
+        (x.open ? '<div class="s">' + (x.reported ? 'タップで内容の確認・修正' : 'タップして報告する') + '</div>' : '') + '</span>' + chip + '</button>';
+    });
+    html += '</div><button class="link-btn" onclick="homeView()">← もどる</button>';
+    setMain(html);
+  }
+
+  function repDraftKey() { return 'draft:report:' + current.schoolId + ':' + rep.view.date; }
+  function saveRepDraft() { try { localStorage.setItem(repDraftKey(), JSON.stringify({ classes: rep.classes, note: rep.note })); } catch (e) {} }
+  function loadRepDraft() { try { return JSON.parse(localStorage.getItem(repDraftKey()) || 'null'); } catch (e) { return null; } }
+  function clearRepDraft() { try { localStorage.removeItem(repDraftKey()); } catch (e) {} }
+
+  function openReport(date) {
+    loading();
+    api('report', { schoolId: current.schoolId, date: date }).then(function (res) {
+      if (!res.ok) return errorView(res.message || '読み込めませんでした');
+      rep.view = res.view;
+      rep.classes = res.view.classes.map(function (c) { return Object.assign({}, c); });
+      rep.note = res.view.note || '';
+      rep.restored = false;
+      var d = loadRepDraft();
+      if (d && d.classes && d.classes.length === rep.classes.length && d.classes.every(function (c, i) { return c.name === rep.classes[i].name; })) {
+        rep.classes = d.classes; rep.note = d.note || ''; rep.restored = true;
+      }
+      reportFormView();
+    }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
+  }
+
+  function numField(i, key, label, val, dis) {
+    return '<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:#5F5A63">' + label +
+      '<input type="number" inputmode="numeric" min="0" step="1" value="' + esc(val) + '"' + (dis ? ' disabled' : '') +
+      ' oninput="setRep(' + i + ',\'' + key + '\',this.value)" style="width:100%;min-height:48px;padding:6px 10px;border:1.5px solid #E5D9CC;border-radius:12px;font:inherit;font-size:18px;font-weight:800;text-align:center;background:' + (dis ? '#F4F1ED' : '#FFFFFF') + '"></label>';
+  }
+
+  function reportFormView() {
+    var v = rep.view;
+    var html = '<div><span class="chip chip-yellow">' + esc(v.label) + '</span></div><h2>レッスン報告</h2>' +
+      '<p class="lead">クラスごとに人数とレッスン内容を入れてください。お休みしたクラスは「休講」を押して、理由を書いてください。</p>';
+    if (v.submitted) html += '<div class="ok-box">報告済みです（' + esc(v.submittedAt) + '）。直したいところがあれば、直して送り直せます。</div>';
+    if (rep.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
+    rep.classes.forEach(function (c, i) {
+      var off = !c.held;
+      html += '<div class="card" style="gap:12px' + (off ? ';background:#FAF7F4' : '') + '">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><div><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div><div class="help">' + esc(c.start) + '〜' + esc(c.end) + '</div></div>' +
+        '<div class="toggle"><button class="on" aria-pressed="' + (!off) + '" onclick="setHeld(' + i + ',true)">実施</button><button class="off" aria-pressed="' + off + '" onclick="setHeld(' + i + ',false)">休講</button></div></div>';
+      html += '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;opacity:' + (off ? '.45' : '1') + '">' +
+        numField(i, 'enrolled', '在籍', c.enrolled, off) + numField(i, 'present', '参加', c.present, off) + numField(i, 'absent', '休み', c.absent, off) + numField(i, 'trial', '体験', c.trial, off) + '</div>' +
+        (off ? '' : '<p class="help" style="margin-top:-4px">※休みや体験者がいないときは「0」を入れてください。</p>');
+      if (!off) {
+        html += '<p class="help" id="sum' + i + '"></p>' +
+          '<div><h3 style="margin-bottom:6px">レッスン内容</h3><textarea placeholder="例：新曲の振り入れ（サビまで）" oninput="setRep(' + i + ',\'content\',this.value,true)">' + esc(c.content) + '</textarea></div>';
+      } else {
+        html += '<div><h3 style="margin-bottom:6px">休講理由</h3><textarea placeholder="例：体育館の点検のため" oninput="setRep(' + i + ',\'reason\',this.value,true)">' + esc(c.reason) + '</textarea></div>';
+      }
+      html += '</div>';
+    });
+    html += '<h3>連絡事項</h3><textarea placeholder="本部やほかの講師に伝えたいことがあれば（なければ空欄でOK）" oninput="rep.note=this.value;saveRepDraft()">' + esc(rep.note) + '</textarea>';
+    html += '<p class="warn hidden" id="repMsg"></p><button class="primary" onclick="toReportConfirm()">' + (v.submitted ? '直した内容を確認する' : '確認する') + '</button>' +
+      '<button class="link-btn" onclick="reportListView()">← もどる</button>';
+    setMain(html);
+    rep.classes.forEach(function (c, i) { updateSum(i); });
+  }
+
+  function setHeld(i, held) { rep.classes[i].held = held; saveRepDraft(); var y = window.scrollY; reportFormView(); window.scrollTo(0, y); }
+  function setRep(i, key, val, isText) {
+    rep.classes[i][key] = isText ? val : (val === '' ? '' : Number(val));
+    saveRepDraft();
+    if (!isText) updateSum(i);
+  }
+  function updateSum(i) {
+    var c = rep.classes[i], el = $('sum' + i);
+    if (!el) return;
+    if (c.present === '' || c.absent === '' || c.enrolled === '') { el.textContent = '参加＋休み＝在籍 になるように入れてください'; el.style.color = '#5F5A63'; return; }
+    var s = Number(c.present) + Number(c.absent);
+    if (s === Number(c.enrolled)) { el.textContent = '✓ 参加' + c.present + '＋休み' + c.absent + '＝在籍' + c.enrolled + '名'; el.style.color = '#3E6A53'; }
+    else { el.textContent = '参加＋休み＝' + s + '名で、在籍' + c.enrolled + '名と合いません（入会・退会があれば在籍を直してください）'; el.style.color = '#B5474A'; }
+  }
+
+  function isCount(v) { return v !== '' && v !== null && v !== undefined && Number(v) >= 0 && Math.floor(Number(v)) === Number(v); }
+
+  function toReportConfirm() {
+    var msg = $('repMsg');
+    function bad(t) { msg.textContent = t; msg.classList.remove('hidden'); }
+    for (var i = 0; i < rep.classes.length; i++) {
+      var c = rep.classes[i];
+      if (!c.held) { if (!String(c.reason).trim()) return bad(c.name + 'の休講理由を書いてください。'); continue; }
+      var lab = { enrolled: '在籍', present: '参加', absent: '休み', trial: '体験' };
+      for (var k in lab) if (!isCount(c[k])) return bad(c.name + 'の「' + lab[k] + '」を数字で入れてください（いないときは0）。');
+      if (Number(c.present) + Number(c.absent) !== Number(c.enrolled)) return bad(c.name + '：参加＋休みが在籍の人数と合いません。');
+    }
+    var text = reportText();
+    var html = '<div><span class="chip chip-yellow">' + esc(rep.view.label) + '</span></div><h2>この内容で送信しますか？</h2>' +
+      '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(text) + '</p></div>' +
+      '<p class="warn hidden" id="sendMsg"></p><button class="primary" id="sendBtn" onclick="submitReport()">この内容で送信</button><button class="secondary" onclick="reportFormView()">修正する</button>';
+    setMain(html);
+  }
+
+  function reportText() {
+    var p = rep.view.date.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]);
+    var lines = [p[0] + '年' + p[1] + '月' + p[2] + '日（' + WD[d.getDay()] + '）'];
+    rep.classes.forEach(function (c) {
+      lines.push('');
+      if (!c.held) { lines.push('☆' + c.name + '　休講', '【休講理由】', String(c.reason).trim()); return; }
+      lines.push('☆' + c.name + '（在籍者 ' + c.enrolled + '名）', '参加者　' + c.present + '名', '休み　' + c.absent + '名', '体験　' + c.trial + '名');
+      if (String(c.content).trim()) lines.push('', '【レッスン内容】', String(c.content).trim());
+    });
+    if (String(rep.note).trim()) lines.push('', '【連絡事項】', String(rep.note).trim());
+    return lines.join('\n');
+  }
+
+  function submitReport() {
+    var btn = $('sendBtn'); btn.disabled = true; btn.textContent = '送信中…';
+    var text = reportText();
+    api('submitReport', { schoolId: current.schoolId, date: rep.view.date, classes: rep.classes, note: String(rep.note).trim() })
+      .then(function (res) {
+        if (!res.ok) { var m = $('sendMsg'); m.textContent = res.message || '送信できませんでした'; m.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'この内容で送信'; return; }
+        clearRepDraft();
+        if (current.report && !rep.view.submitted && current.report.pending > 0) current.report.pending--;
+        rep.list.lessons.forEach(function (x) { if (x.date === rep.view.date) { x.reported = true; x.reportedAt = 'いま'; } });
+        lastShare = text;
+        setMain(shareBlock(text));
+      })
+      .catch(function () { var m = $('sendMsg'); m.textContent = '通信できませんでした。もう一度押してください。'; m.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'この内容で送信'; });
   }
 
   function scheduleReadOnly() {
