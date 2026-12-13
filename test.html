@@ -511,10 +511,14 @@
   function incomeMenuBtn() {
     var r = current.income;
     if (!r || !r.hasClasses) return '<button class="menu-btn" disabled><span><span class="t">収支報告</span><div class="s">' + (r ? 'クラスが登録されていません' : '読み込めませんでした') + '</div></span><span class="chip chip-gray">—</span></button>';
-    var late = new Date().getDate() >= 25;
+    var overdue = r.late && !r.submitted;
     var chip = r.submitted ? '<span class="chip chip-green">提出済み</span>'
-      : '<span class="chip ' + (late ? 'chip-red' : 'chip-gray') + '">未提出・締切' + esc(r.deadlineLabel) + '</span>';
-    return '<button class="menu-btn" onclick="openIncome()"><span><span class="t">収支報告</span><div class="s">' + esc(r.monthLabel) + '分</div></span>' + chip + '</button>';
+      : overdue ? '<span class="chip chip-red">未提出</span>'
+      : '<span class="chip chip-gray">未提出・締切' + esc(r.deadlineLabel) + '</span>';
+    var sub = esc(r.monthLabel) + '分' + (overdue ? '<br><span style="color:#B5474A;font-weight:800">15日を過ぎています</span>' : '');
+    var prevBtn = r.prev ? '<button class="menu-btn" style="border-color:#C95456" onclick="openIncome(\'' + esc(r.prev.monthKey) + '\')"><span><span class="t">収支報告（' + esc(r.prev.monthLabel) + '分）</span>' +
+      '<div class="s"><span style="color:#B5474A;font-weight:800">未提出です・' + esc(r.prev.untilLabel) + 'まで</span></div></span><span class="chip chip-red">未提出</span></button>' : '';
+    return prevBtn + '<button class="menu-btn" onclick="openIncome()"><span><span class="t">収支報告</span><div class="s">' + sub + '</div></span>' + chip + '</button>';
   }
 
   function incDraftKey() { return 'draft:income:' + current.schoolId + ':' + inc.view.monthKey; }
@@ -559,19 +563,28 @@
       }),
       hasTransport: inc.hasTransport,
       transport: inc.hasTransport ? inc.transport : 0,
-      remarks: inc.remarks
+      remarks: inc.remarks,
+      reason: incReasonLabel() ? inc.reason : '',
+      reasonLabel: incReasonLabel()
     };
   }
 
-  function openIncome() {
+  /** 理由が必要なとき、その名前（一度出したあと＝修正理由／15日を過ぎて初めて出す＝遅れた理由） */
+  function incReasonLabel() {
+    if (!inc || !inc.view) return '';
+    return inc.view.submitted ? '修正理由' : inc.view.late ? '遅れた理由' : '';
+  }
+
+  function openIncome(monthKey) {
     setBand(current.schoolName, current.regionColor);
     loading();
-    api('income', { schoolId: current.schoolId }).then(function (res) {
+    api('income', { schoolId: current.schoolId, monthKey: monthKey || '' }).then(function (res) {
       if (!res.ok) return errorView(res.message || '読み込めませんでした');
       inc = { view: res.view, uid: 0, restored: false };
       var draft = loadIncDraft();
       if (draft && draft.classes) { incLoad(res.view, draft); inc.restored = true; }
       else incLoad(res.view, res.view.saved);
+      inc.reason = draft && draft.reason ? draft.reason : '';   // 理由は毎回書いてもらう（前回の理由は入れない）
       incomeFormView();
     }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
   }
@@ -586,9 +599,15 @@
   function incomeFormView() {
     var v = inc.view, rule = v.rule;
     var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '分</span></div><h2>収支報告</h2>' +
-      '<p class="lead">' + esc(v.monthLabel) + '分のお月謝とスタジオ代を入れてください。いちばん下に運営への送金額が出ます。' + esc(v.deadlineLabel) + 'までは何度でも直して送り直せます。</p>';
-    if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。直したいところがあれば、直して送り直せます。</div>' +
+      (v.isPrev
+        ? '<p class="lead">' + esc(v.monthLabel) + '分の収支報告がまだ出ていません。' + esc(v.editUntilLabel) + 'までは、遅れた理由を書いて提出できます。提出したあとに直したいときは、本部へ連絡してください。</p>'
+        : '<p class="lead">' + esc(v.monthLabel) + '分のお月謝とスタジオ代を入れてください。いちばん下に運営への送金額が出ます。<b>締切は' + esc(v.deadlineLabel) + '</b>です。間違いがあれば' + esc(v.editUntilLabel) + 'まで直せます（修正理由が必要です）。</p>');
+    if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。直したいところがあれば、修正理由を書いて送り直せます。</div>' +
       (v.text ? '<button class="secondary" onclick="reshareIncome()">グループに報告し直す</button>' : '');
+    else if (v.late) html += '<div class="warn">締切（' + esc(v.deadlineLabel) + '）を過ぎています。' + esc(v.editUntilLabel) + 'までは、遅れた理由を書いて提出できます。</div>';
+    var rl = incReasonLabel();
+    if (rl) html += '<div class="card" style="gap:8px;border-color:#C95456"><div style="font-weight:800">' + rl + '<span class="chip chip-red" style="margin-left:6px">必須</span></div>' +
+      '<textarea id="incReason" style="min-height:72px" placeholder="' + (rl === '修正理由' ? '例：スタジオ代の金額を間違えていました' : '例：最終レッスンが14日で、集金の確認に時間がかかりました') + '" oninput="inc.reason=this.value;saveIncDraft()">' + esc(inc.reason) + '</textarea></div>';
     if (inc.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
     if (rule.minOn && v.unreported > 0) html += '<div class="notice">まだ報告していないレッスンが<b>' + v.unreported + '回</b>あります。実施回数はレッスン報告から数えているので、先にレッスン報告をするか、実施回数を直してください。</div>';
 
@@ -710,7 +729,7 @@
       (r.minOn ? calcRowHtml('最低保証金額', esc(yenComma_(r.minUnit) + ' ×（' + each + '）＝ ' + r.lessonTotal + '回'),
         yen(r.minGuarantee) + '<span class="f">' + (r.applied ? '<b style="color:#B5474A">適用あり</b>' : '適用なし') + '</span>') : '') +
       (r.hasTransport ? calcRowHtml('交通費', '全額', yen(r.transport)) : '') +
-      calcRowHtml('運営への送金額', '〈' + esc(r.branch) + '〉', yen(r.send), true);
+      calcRowHtml('運営への送金額', r.minOn ? '〈' + esc(r.branch) + '〉' : (r.hasTransport ? '謝礼予定額 − 交通費' : '謝礼予定額'), yen(r.send), true);
     $('incSend').textContent = yen(r.send);
   }
 
@@ -741,6 +760,8 @@
       }
     }
     if (inc.hasTransport && !isCount(inc.transport)) return bad('交通費全額を入れてください。');
+    var rl = incReasonLabel();
+    if (rl && !String(inc.reason || '').trim()) return bad(rl + 'を入れてください（いちばん上の欄です）。');
 
     var r = calcIncome_(incInput(), rule);
     var text = buildIncomeText_(r, current.schoolName, inc.view.monthLabel, rule);
@@ -761,7 +782,11 @@
         clearIncDraft();
         inc.restored = false;
         inc.view.submitted = true; inc.view.submittedAt = 'いま'; inc.view.text = res.text; inc.view.saved = incInput();
-        if (current.income) { current.income.submitted = true; }
+        inc.reason = '';
+        if (current.income) {
+          if (inc.view.isPrev) current.income.prev = null;
+          else current.income.submitted = true;
+        }
         lastShare = res.text;
         setMain(shareBlock(res.text));
       })
@@ -831,6 +856,11 @@
       sendDetail = ['〈最低保証あり-交通費〉', '※（全体売り上げ - 最低保証金額）- 交通費',
         '（' + yenComma_(sales) + ' - ' + yenComma_(minGuarantee) + '）- ' + yenComma_(transport) + ' = 【' + yenComma_(send) + '円】'];
     }
+    if (!rule.minOn) {
+      // 最低保証のない校舎には「最低保証」の言葉を出さない（〈…〉の行を消す）
+      branch = hasTransport ? '最低保証対象外-交通費' : '最低保証対象外';
+      sendDetail = sendDetail.filter(function (l) { return l.charAt(0) !== '〈'; });
+    }
     return {
       details: details, studioRows: studioRows, classCount: details.length,
       enrollNormal: enrollNormal, enrollCard: enrollCard, enrollMid: enrollMid, enrollKyukai: enrollKyukai,
@@ -840,7 +870,9 @@
       lessonTotal: lessonTotal, minOn: !!rule.minOn, minUnit: rule.minUnit, minGuarantee: minGuarantee, applied: applied,
       hasTransport: hasTransport, transport: transport,
       send: send, branch: branch, sendDetail: sendDetail,
-      remarks: String(input.remarks || '').trim()
+      remarks: String(input.remarks || '').trim(),
+      reason: String(input.reason || '').trim(),
+      reasonLabel: input.reasonLabel || ''
     };
   }
 
@@ -848,7 +880,7 @@
   function buildIncomeText_(r, schoolName, monthLabel, rule) {
     var c = yenComma_;
     var L = [];
-    L.push('【' + (schoolName || '（校舎名なし）') + '　' + monthLabel + '収支報告】', '');
+    L.push('【' + (schoolName || '（校舎名なし）') + '　' + monthLabel + '収支報告' + (r.reasonLabel === '修正理由' ? '（修正）' : '') + '】', '');
     L.push('🔸在籍');
     r.details.forEach(function (d) {
       var cats = [];
@@ -879,7 +911,7 @@
       if (b.type === 'A') {
         L.push(prefix + c(b.unit) + '円 × ' + (parseInt(b.count, 10) || 0) + '回 ＝ ' + c(x.sub) + '円');
       } else if (b.type === 'C') {
-        L.push(prefix + '毎月きまった金額 ＝ ' + c(x.sub) + '円');
+        L.push(prefix + '毎月固定額 ＝ ' + c(x.sub) + '円');
       } else {
         var parts = (b.rows || []).filter(function (row) { return Number(row.amount) > 0 || String(row.label || '').trim() !== ''; });
         if (memo) L.push('・' + memo);
@@ -910,6 +942,10 @@
     }
     L.push('', '✅運営への送金額');
     r.sendDetail.forEach(function (l) { L.push(l); });
+    if (r.reason) {
+      L.push('', '✅' + (r.reasonLabel || '理由'));
+      L.push('・' + r.reason);
+    }
     if (r.remarks) {
       L.push('', '✅備考・その他（途中入会・未入金など）');
       L.push('・' + r.remarks);
