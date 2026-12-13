@@ -725,11 +725,11 @@
       calcRowHtml('月謝総計', esc(r.details.map(function (d) { return d.name + ' ' + yen(d.classTotal); }).join(' ＋ ')), yen(r.gesshaTotal)) +
       calcRowHtml('スタジオ代', r.studioRows.length ? r.studioRows.length + '件の明細の合計' : '明細なし', yen(r.studio)) +
       calcRowHtml('全体売り上げ', '月謝総計 − スタジオ代', yen(r.sales)) +
-      calcRowHtml('謝礼予定額', '全体売り上げ ÷ 2（切り捨て）', yen(r.reward)) +
+      (r.fullSend ? '' : calcRowHtml('謝礼予定額', '全体売り上げ ÷ 2（切り捨て）', yen(r.reward))) +
       (r.minOn ? calcRowHtml('最低保証金額', esc(yenComma_(r.minUnit) + ' ×（' + each + '）＝ ' + r.lessonTotal + '回'),
         yen(r.minGuarantee) + '<span class="f">' + (r.applied ? '<b style="color:#B5474A">適用あり</b>' : '適用なし') + '</span>') : '') +
       (r.hasTransport ? calcRowHtml('交通費', '全額', yen(r.transport)) : '') +
-      calcRowHtml('運営への送金額', r.minOn ? '〈' + esc(r.branch) + '〉' : (r.hasTransport ? '謝礼予定額 − 交通費' : '謝礼予定額'), yen(r.send), true);
+      calcRowHtml('運営への送金額', r.fullSend ? '全体売り上げ' : r.minOn ? '〈' + esc(r.branch) + '〉' : (r.hasTransport ? '謝礼予定額 − 交通費' : '謝礼予定額'), yen(r.send), true);
     $('incSend').textContent = yen(r.send);
   }
 
@@ -832,7 +832,7 @@
     var studioRows = (input.blocks || []).map(function (b) { return { b: b, sub: blockSub(b) }; });
     var studio = studioRows.reduce(function (s, x) { return s + x.sub; }, 0);
     var sales = gesshaTotal - studio;
-    var reward = Math.floor(sales / 2);
+    var reward = rule.fullSend ? sales : Math.floor(sales / 2);   // 全額送金の校舎は折半しない
     var lessonTotal = sum('lessons');
     var minGuarantee = rule.minOn ? rule.minUnit * lessonTotal : 0;
     var applied = rule.minOn && reward < minGuarantee;
@@ -840,7 +840,10 @@
     var transport = hasTransport ? n(input.transport) : 0;
 
     var send, branch, sendDetail;
-    if (!applied && !hasTransport) {
+    if (rule.fullSend) {
+      send = sales; branch = '全額送金';
+      sendDetail = ['【' + yenComma_(send) + '円】'];
+    } else if (!applied && !hasTransport) {
       send = reward; branch = '最低保証なし';
       sendDetail = ['〈最低保証なし〉', '【' + yenComma_(send) + '円】'];
     } else if (!applied && hasTransport) {
@@ -867,7 +870,7 @@
       enrollTotal: enrollNormal + enrollCard + enrollMid + enrollKyukai,
       collectedTotal: enrollNormal + enrollCard + enrollMid,
       gesshaTotal: gesshaTotal, studio: studio, sales: sales, reward: reward,
-      lessonTotal: lessonTotal, minOn: !!rule.minOn, minUnit: rule.minUnit, minGuarantee: minGuarantee, applied: applied,
+      lessonTotal: lessonTotal, fullSend: !!rule.fullSend, minOn: !!rule.minOn, minUnit: rule.minUnit, minGuarantee: minGuarantee, applied: applied,
       hasTransport: hasTransport, transport: transport,
       send: send, branch: branch, sendDetail: sendDetail,
       remarks: String(input.remarks || '').trim(),
@@ -924,8 +927,13 @@
     L.push('✅計算式');
     L.push('🔹月謝総計-スタジオ代＝全体売り上げ');
     L.push(c(r.gesshaTotal) + ' - ' + c(r.studio) + ' ＝ ' + c(r.sales) + '円', '');
-    L.push('🔹全体売り上げ÷2＝謝礼予定額');
-    L.push(c(r.sales) + ' ÷ 2 ＝ ' + c(r.reward) + '円');
+    if (r.fullSend) {
+      L.push('🔹全体売り上げ＝運営への送金額');
+      L.push(c(r.sales) + '円');
+    } else {
+      L.push('🔹全体売り上げ÷2＝謝礼予定額');
+      L.push(c(r.sales) + ' ÷ 2 ＝ ' + c(r.reward) + '円');
+    }
     if (r.minOn) {
       L.push('', '🔹謝礼予定額と最低保証の比較');
       L.push(c(r.reward) + '円 ' + (r.applied ? '＜' : '＞') + ' ' + c(r.minGuarantee) + '円');
