@@ -547,6 +547,7 @@
     inc.hasTransport = mode === 'on' ? true : mode === 'off' ? false : !!(src && src.hasTransport);
     inc.transport = src && src.hasTransport ? src.transport : (v.rule.transportDefault || '');
     inc.remarks = src ? (src.remarks || '') : '';
+    inc.lessonDays = src && src.lessonDays !== undefined ? src.lessonDays : v.lessonDays;
   }
 
   /** 送信・計算に使う形 */
@@ -564,6 +565,7 @@
       hasTransport: inc.hasTransport,
       transport: inc.hasTransport ? inc.transport : 0,
       remarks: inc.remarks,
+      lessonDays: inc.lessonDays,
       reason: incReasonLabel() ? inc.reason : '',
       reasonLabel: incReasonLabel()
     };
@@ -611,6 +613,9 @@
     if (inc.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
     if (rule.minOn && v.unreported > 0) html += '<div class="notice">まだ報告していないレッスンが<b>' + v.unreported + '回</b>あります。実施回数はレッスン報告から数えているので、先にレッスン報告をするか、実施回数を直してください。</div>';
 
+    if (rule.oldMode) {
+      html += incOldBody();
+    } else {
     // クラスとお月謝
     html += '<h3>クラスとお月謝</h3>';
     inc.classes.forEach(function (c, i) {
@@ -669,6 +674,7 @@
       html += '</div>';
     }
 
+    }
     html += '<h3>備考・その他</h3><textarea placeholder="例：1名未入金（12/20に回収予定）、途中入会の方の入会日など" oninput="inc.remarks=this.value;saveIncDraft()">' + esc(inc.remarks) + '</textarea>';
     html += '<h3>計算結果</h3><div class="card" id="incCalc" style="gap:0;padding-top:6px;padding-bottom:6px"></div>';
     html += '<p class="warn hidden" id="incMsg"></p><button class="link-btn" onclick="homeView()">← もどる</button>';
@@ -676,6 +682,21 @@
     setMain(html);
     incRefresh();
   }
+
+  /** 旧運用の校舎：人数とレッスン回数だけ */
+  function incOldBody() {
+    var html = '<h3>クラスと人数</h3>';
+    inc.classes.forEach(function (c, i) {
+      html += '<div class="card" style="gap:8px"><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div>' +
+        incField('人数（休会の方は除く）', c.count, "incSet(" + i + ",'count',this.value)") +
+        '<p class="help">' + esc(c.enrolledFrom) + 'の在籍から入れています。途中入会・体験カードの方も含めてください。</p></div>';
+    });
+    html += '<h3>レッスン回数</h3><div class="card" style="gap:8px">' +
+      incField('この月のレッスン回数', inc.lessonDays, 'incSetDays(this.value)') +
+      '<p class="help">レッスン報告から数えた回数が入っています。休講があった月は確認してください。</p></div>';
+    return html;
+  }
+  function incSetDays(val) { inc.lessonDays = incNum(val); saveIncDraft(); incRefresh(); }
 
   function incNum(v) { return v === '' ? '' : Number(v); }
   function incRerender() { var y = window.scrollY; incomeFormView(); window.scrollTo(0, y); }
@@ -710,6 +731,14 @@
   /** 小計と計算結果だけを書き換える（入力欄は作り直さない） */
   function incRefresh() {
     var rule = inc.view.rule, r = calcIncome_(incInput(), rule);
+    if (r.oldMode) {
+      $('incCalc').innerHTML =
+        calcRowHtml('入会者', esc(r.details.map(function (d) { return d.name + ' ' + d.count + '名'; }).join(' ＋ ')), '合計 ' + r.collectedTotal + '名') +
+        calcRowHtml('1人あたりの金額', 'レッスン ' + r.oldDays + '回', yen(r.oldUnit * r.oldDays)) +
+        calcRowHtml('運営への送金額', '入会者 × 1人あたりの金額', yen(r.send), true);
+      $('incSend').textContent = yen(r.send);
+      return;
+    }
     r.details.forEach(function (d, i) {
       var el = $('csub' + i); if (!el) return;
       var parts = [yenComma_(d.count) + '名 × ' + yen(d.price)];
@@ -738,7 +767,13 @@
     function bad(t) { msg.textContent = t; msg.classList.remove('hidden'); msg.scrollIntoView({ block: 'center' }); }
     function okOrEmpty(v) { return v === '' || v === null || v === undefined || isCount(v); }
     msg.classList.add('hidden');
-    for (var i = 0; i < inc.classes.length; i++) {
+    if (rule.oldMode) {
+      for (var oi = 0; oi < inc.classes.length; oi++) {
+        if (!isCount(inc.classes[oi].count)) return bad(inc.classes[oi].name + 'の人数を数字で入れてください（いないときは0）。');
+      }
+      if (!isCount(inc.lessonDays)) return bad('レッスン回数を入れてください（お休みの月は0）。');
+    }
+    for (var i = 0; !rule.oldMode && i < inc.classes.length; i++) {
       var c = inc.classes[i];
       if (!isCount(c.count)) return bad(c.name + 'の人数を数字で入れてください（いないときは0）。');
       if (!isCount(c.price)) return bad(c.name + 'の月謝単価を入れてください。');
@@ -747,7 +782,7 @@
       if (c.midOn && !c.midCounts.every(okOrEmpty)) return bad(c.name + 'の途中入会の人数を数字で入れてください。');
       if (c.cardOn && (!isCount(c.cardCount) || !isCount(c.cardAmount))) return bad(c.name + 'の体験カードの人数と合計金額を入れてください。');
     }
-    for (var j = 0; j < inc.blocks.length; j++) {
+    for (var j = 0; !rule.oldMode && j < inc.blocks.length; j++) {
       var b = inc.blocks[j], lab = 'スタジオ代の明細' + (j + 1) + '（パターン' + b.type + '）';
       if (b.type === 'A' && !isCount(b.unit)) return bad(lab + 'の1回分の金額を入れてください。');
       if (b.type === 'C' && !isCount(b.fixed)) return bad(lab + 'の月額を入れてください。');
@@ -840,7 +875,11 @@
     var transport = hasTransport ? n(input.transport) : 0;
 
     var send, branch, sendDetail;
-    if (rule.fullSend) {
+    var oldDays = rule.oldMode ? n(input.lessonDays) : 0;
+    if (rule.oldMode) {
+      send = (enrollNormal + enrollCard + enrollMid) * rule.oldUnit * oldDays; branch = '旧運用';
+      sendDetail = ['【' + yenComma_(send) + '円】'];
+    } else if (rule.fullSend) {
       send = sales; branch = '全額送金';
       sendDetail = ['【' + yenComma_(send) + '円】'];
     } else if (!applied && !hasTransport) {
@@ -870,7 +909,7 @@
       enrollTotal: enrollNormal + enrollCard + enrollMid + enrollKyukai,
       collectedTotal: enrollNormal + enrollCard + enrollMid,
       gesshaTotal: gesshaTotal, studio: studio, sales: sales, reward: reward,
-      lessonTotal: lessonTotal, fullSend: !!rule.fullSend, minOn: !!rule.minOn, minUnit: rule.minUnit, minGuarantee: minGuarantee, applied: applied,
+      lessonTotal: lessonTotal, oldMode: !!rule.oldMode, oldUnit: rule.oldUnit || 0, oldDays: oldDays, fullSend: !!rule.fullSend, minOn: !!rule.minOn, minUnit: rule.minUnit, minGuarantee: minGuarantee, applied: applied,
       hasTransport: hasTransport, transport: transport,
       send: send, branch: branch, sendDetail: sendDetail,
       remarks: String(input.remarks || '').trim(),
@@ -884,6 +923,17 @@
     var c = yenComma_;
     var L = [];
     L.push('【' + (schoolName || '（校舎名なし）') + '　' + monthLabel + '収支報告' + (r.reasonLabel === '修正理由' ? '（修正）' : '') + '】', '');
+    if (r.oldMode) {
+      L.push('🔸在籍');
+      r.details.forEach(function (d) { L.push('・' + d.name + '：' + c(d.count) + '名'); });
+      L.push('', '✅計算式');
+      L.push('🔹入会者 × 1人あたりの金額 ＝ 運営への送金額');
+      L.push(c(r.collectedTotal) + '名 × ' + c(r.oldUnit * r.oldDays) + '円 ＝ ' + c(r.send) + '円');
+      L.push('', '✅運営への送金額', '【' + c(r.send) + '円】');
+      if (r.reason) L.push('', '✅' + (r.reasonLabel || '理由'), '・' + r.reason);
+      if (r.remarks) L.push('', '✅備考・その他', '・' + r.remarks);
+      return L.join('\n');
+    }
     L.push('🔸在籍');
     r.details.forEach(function (d) {
       var cats = [];
