@@ -44,6 +44,7 @@
   .primary { min-height: 54px; border: none; border-radius: 999px; background: #C8604A; color: #FFFFFF; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; width: 100%; }
   .primary:disabled { opacity: .6; cursor: wait; }
   .secondary { min-height: 50px; border: 1.5px solid #C8604A; border-radius: 999px; background: #FFFFFF; color: #A94E3B; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; width: 100%; }
+  .back-top { margin: -4px 0 2px; }
   .link-btn { border: none; background: none; color: #6B6570; font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 6px 0; align-self: flex-start; }
   .card { background: #FFFFFF; border: 1.5px solid #E5D9CC; border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
   .card .line { font-size: 16px; font-weight: 700; }
@@ -105,7 +106,19 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function dateJp(key) { var p = key.split('-').map(Number); var d = new Date(p[0], p[1] - 1, p[2]); return p[1] + '/' + p[2] + '（' + WD[d.getDay()] + '）'; }
-  function setMain(html) { $('main').innerHTML = html; window.scrollTo(0, 0); }
+  function setMain(html) {
+    var back = topBackFor(html);
+    $('main').innerHTML = (back ? '<button class="link-btn back-top" onclick="' + back.fn + '">' + back.label + '</button>' : '') + html;
+    window.scrollTo(0, 0);
+  }
+  /** 画面の上の「← もどる」：下の「← もどる／← ホームへ」、確認画面なら「修正する」と同じ動きにする（スマホの戻るだとミニアプリが閉じるため） */
+  function topBackFor(html) {
+    var m = html.match(/<button class="link-btn" onclick="([^"]+)">(←[^<]*)<\/button>/);
+    if (m) return { fn: m[1], label: m[2] };
+    m = html.match(/<button class="secondary" onclick="([^"]+)">修正する<\/button>/);
+    if (m) return { fn: m[1], label: '← もどる' };
+    return null;
+  }
   function setBand(title, color) { $('title').textContent = title; $('band').style.background = color || '#E07A5F'; }
   function loading(text) { setMain('<div class="spinner" aria-hidden="true"></div><p class="lead center">' + esc(text || '読み込み中です…') + '</p>'); }
   function errorView(msg) { setMain('<div class="error-box">' + esc(msg) + '</div><button class="secondary" onclick="location.reload()">開き直す</button>'); }
@@ -173,7 +186,7 @@
     home.schools.forEach(function (s, i) {
       html += '<button class="menu-btn" onclick="pickSchool(' + i + ')"><span><span class="t">' + esc(s.schoolName) + '</span></span><span aria-hidden="true">›</span></button>';
     });
-    setMain(html + '</div>');
+    setMain(html + '</div>' + (current ? '<button class="link-btn" onclick="homeView()">← もどる</button>' : ''));
   }
   function pickSchool(i) { current = home.schools[i]; homeView(); }
 
