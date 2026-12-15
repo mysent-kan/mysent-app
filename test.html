@@ -161,6 +161,7 @@
       if (!pick && res.schools.length === 1) pick = res.schools[0];
       if (pick) {
         current = pick;
+        if (pick.substitute) return params.form === 'report' ? openReportList() : homeView();   // 代講はレッスン報告だけ
         if (params.form === 'schedule') return openSchedule();
         if (params.form === 'report') return openReportList();
         if (params.form === 'income') return openIncome();
@@ -184,7 +185,7 @@
     var html = notMine ? '<div class="notice">このリンクの校舎（' + esc(notMine.schoolName || notMine.schoolId) + '）は、あなたの担当として登録されていません。担当の校舎を選んでください。<br>担当が違う場合は本部に連絡してください。</div>' : '';
     html += '<div class="school-list">';
     home.schools.forEach(function (s, i) {
-      html += '<button class="menu-btn" onclick="pickSchool(' + i + ')"><span><span class="t">' + esc(s.schoolName) + '</span></span><span aria-hidden="true">›</span></button>';
+      html += '<button class="menu-btn" onclick="pickSchool(' + i + ')"><span><span class="t">' + esc(s.schoolName) + (s.substitute ? '（代講）' : '') + '</span></span><span aria-hidden="true">›</span></button>';
     });
     setMain(html + '</div>' + (current ? '<button class="link-btn" onclick="homeView()">← もどる</button>' : ''));
   }
@@ -193,6 +194,13 @@
   // ===== 画面：ホーム =====
   function homeView() {
     setBand(current.schoolName, current.regionColor);
+    if (current.substitute) {
+      // 代講：レッスン報告だけ
+      var sh = '<div class="notice">代講として開いています。<b>レッスン報告</b>だけできます（いちばん近いレッスン日のみ）。</div>' +
+        '<div class="menu">' + reportMenuBtn() + '</div>';
+      if (home.schools.length > 1) sh += '<button class="link-btn" onclick="schoolListView()">別の校舎を選ぶ</button>';
+      return setMain(sh);
+    }
     var s = current.schedule;
     var chip = !s ? '<span class="chip chip-gray">予定なし</span>'
       : s.submitted ? '<span class="chip chip-green">提出済み</span>'
@@ -386,7 +394,9 @@
   function reportListView() {
     var l = rep.list;
     var html = '<div><span class="chip chip-yellow">' + esc(l.monthLabel) + '</span></div><h2>レッスン報告</h2>' +
-      '<p class="lead">報告するレッスン日を選んでください。レッスン当日から報告できます。送ったあとも、' + esc(l.monthLabel) + 'の月末までは直せます。</p>';
+      (l.substitute
+        ? '<p class="lead">代講として報告します。報告できるのは、いちばん近いレッスン日だけです。</p>'
+        : '<p class="lead">報告するレッスン日を選んでください。レッスン当日から報告できます。送ったあとも、' + esc(l.monthLabel) + 'の月末までは直せます。</p>');
     if (!l.lessons.length) html += '<div class="notice">' + esc(l.monthLabel) + 'のレッスン日が登録されていません。本部へ連絡してください。</div>';
     html += '<div class="school-list">';
     l.lessons.forEach(function (x) {
@@ -434,6 +444,8 @@
     var html = '<div><span class="chip chip-yellow">' + esc(v.label) + '</span></div><h2>レッスン報告</h2>' +
       '<p class="lead">クラスごとに人数とレッスン内容を入れてください。お休みしたクラスは「休講」を押して、理由を書いてください。</p>';
     if (v.submitted) html += '<div class="ok-box">報告済みです（' + esc(v.submittedAt) + '）。直したいところがあれば、直して送り直せます。</div>';
+    if (v.substituteMe) html += '<div class="notice">代講（' + esc(v.substituteName) + 'さん）として報告します。グループへの報告にも「代講：' + esc(v.substituteName) + '」と入ります。</div>';
+    else if (v.substituteName) html += '<div class="notice">この日は代講（' + esc(v.substituteName) + 'さん）が報告しています。送り直しても、代講の名前は残ります。</div>';
     if (rep.restored) html += '<div class="notice">前回の書きかけを表示しています。</div>';
     rep.classes.forEach(function (c, i) {
       var off = !c.held;
@@ -497,6 +509,7 @@
   function reportText() {
     var p = rep.view.date.split('-').map(Number), d = new Date(p[0], p[1] - 1, p[2]);
     var lines = [p[0] + '年' + p[1] + '月' + p[2] + '日（' + WD[d.getDay()] + '）'];
+    if (rep.view.substituteName) lines.push('代講：' + rep.view.substituteName);
     rep.classes.forEach(function (c) {
       lines.push('');
       if (!c.held) { lines.push('☆' + c.name + '　休講', '【休講理由】', String(c.reason).trim()); return; }
@@ -565,6 +578,10 @@
     inc.transport = src && src.hasTransport ? src.transport : (v.rule.transportDefault || '');
     inc.remarks = src ? (src.remarks || '') : '';
     inc.lessonDays = src && src.lessonDays !== undefined ? src.lessonDays : v.lessonDays;
+    inc.adjOn = !!(src && src.adjOn);
+    inc.adjSign = src && src.adjSign === 'minus' ? 'minus' : 'plus';
+    inc.adjAmount = src && src.adjOn ? src.adjAmount : '';
+    inc.adjReason = src && src.adjOn ? (src.adjReason || '') : '';
   }
 
   /** 送信・計算に使う形 */
@@ -583,6 +600,7 @@
       transport: inc.hasTransport ? inc.transport : 0,
       remarks: inc.remarks,
       lessonDays: inc.lessonDays,
+      adjOn: !!inc.adjOn, adjSign: inc.adjSign, adjAmount: inc.adjOn ? inc.adjAmount : 0, adjReason: inc.adjOn ? inc.adjReason : '',
       reason: incReasonLabel() ? inc.reason : '',
       reasonLabel: incReasonLabel()
     };
@@ -692,6 +710,19 @@
     }
 
     }
+    // 差額の調整（どの校舎でも出す）
+    html += '<h3>差額の調整</h3><div class="card" style="gap:10px">' +
+      '<label class="check"><input type="checkbox"' + (inc.adjOn ? ' checked' : '') + ' onchange="incAdjOn(this.checked)">差額の調整あり</label>' +
+      '<p class="help" style="margin-top:-6px">前月分の金額の間違いや、振込額の間違いをこの月で相殺するときに使います。</p>';
+    if (inc.adjOn) {
+      html += '<div class="toggle"><button class="on" aria-pressed="' + (inc.adjSign !== 'minus') + '" onclick="incAdjSign(\'plus\')">＋ 増やす</button>' +
+        '<button class="off" aria-pressed="' + (inc.adjSign === 'minus') + '" onclick="incAdjSign(\'minus\')">－ 減らす</button></div>' +
+        '<p class="help">運営に<b>多く送る</b>なら「増やす」、<b>少なく送る</b>なら「減らす」です。</p>' +
+        incField('調整する金額（円）', inc.adjAmount, 'incAdjAmount(this.value)', ' placeholder="例：2000"') +
+        '<div><div style="font-weight:800;margin-bottom:6px">理由<span class="chip chip-red" style="margin-left:6px">必須</span></div>' +
+        '<textarea style="min-height:72px" placeholder="例：11月分の振込額を2,000円多く送っていたため" oninput="inc.adjReason=this.value;saveIncDraft();incRefresh()">' + esc(inc.adjReason) + '</textarea></div>';
+    }
+    html += '</div>';
     html += '<h3>備考・その他</h3><textarea placeholder="例：1名未入金（12/20に回収予定）、途中入会の方の入会日など" oninput="inc.remarks=this.value;saveIncDraft()">' + esc(inc.remarks) + '</textarea>';
     html += '<h3>計算結果</h3><div class="card" id="incCalc" style="gap:0;padding-top:6px;padding-bottom:6px"></div>';
     html += '<p class="warn hidden" id="incMsg"></p><button class="link-btn" onclick="homeView()">← もどる</button>';
@@ -739,6 +770,14 @@
   function incDelRow(j, k) { var rows = inc.blocks[j].rows; rows.splice(k, 1); if (!rows.length) rows.push({ label: '', amount: '' }); saveIncDraft(); incRerender(); }
   function incTransportOn(on) { inc.hasTransport = on; if (!on) inc.transport = ''; saveIncDraft(); incRerender(); }
   function incTransport(val) { inc.transport = incNum(val); saveIncDraft(); incRefresh(); }
+  function incAdjOn(on) { inc.adjOn = on; if (!on) { inc.adjAmount = ''; inc.adjReason = ''; inc.adjSign = 'plus'; } saveIncDraft(); incRerender(); }
+  function incAdjSign(sign) { inc.adjSign = sign; saveIncDraft(); incRerender(); }
+  function incAdjAmount(val) { inc.adjAmount = incNum(val); saveIncDraft(); incRefresh(); }
+  /** 計算結果の「差額の調整」の行と、送金額の行につける「調整前」 */
+  function adjCalcRow(r) {
+    return r.adjOn ? calcRowHtml('差額の調整', esc(r.adjReason || '（理由を入れてください）'), (r.adjSigned < 0 ? '−' : '＋') + yen(Math.abs(r.adjSigned))) : '';
+  }
+  function adjNote(r) { return r.adjOn ? '<span class="f">調整前 ' + yen(r.sendBase) + '</span>' : ''; }
 
   function yen(n) { return '¥' + yenComma_(n); }
   function calcRowHtml(label, formula, value, grand) {
@@ -752,7 +791,8 @@
       $('incCalc').innerHTML =
         calcRowHtml('入会者', esc(r.details.map(function (d) { return d.name + ' ' + d.count + '名'; }).join(' ＋ ')), '合計 ' + r.collectedTotal + '名') +
         calcRowHtml('1人あたりの金額', 'レッスン ' + r.oldDays + '回', yen(r.oldUnit * r.oldDays)) +
-        calcRowHtml('運営への送金額', '入会者 × 1人あたりの金額', yen(r.send), true);
+        adjCalcRow(r) +
+        calcRowHtml('運営への送金額', '入会者 × 1人あたりの金額' + (r.adjOn ? ' ± 調整' : ''), yen(r.send) + adjNote(r), true);
       $('incSend').textContent = yen(r.send);
       return;
     }
@@ -775,7 +815,8 @@
       (r.minOn ? calcRowHtml('最低保証金額', esc(yenComma_(r.minUnit) + ' ×（' + each + '）＝ ' + r.lessonTotal + '回'),
         yen(r.minGuarantee) + '<span class="f">' + (r.applied ? '<b style="color:#B5474A">適用あり</b>' : '適用なし') + '</span>') : '') +
       (r.hasTransport ? calcRowHtml('交通費', '全額', yen(r.transport)) : '') +
-      calcRowHtml('運営への送金額', r.fullSend ? '全体売り上げ' : r.minOn ? '〈' + esc(r.branch) + '〉' : (r.hasTransport ? '謝礼予定額 − 交通費' : '謝礼予定額'), yen(r.send), true);
+      adjCalcRow(r) +
+      calcRowHtml('運営への送金額', (r.fullSend ? '全体売り上げ' : r.minOn ? '〈' + esc(r.branch) + '〉' : (r.hasTransport ? '謝礼予定額 − 交通費' : '謝礼予定額')) + (r.adjOn ? ' ± 調整' : ''), yen(r.send) + adjNote(r), true);
     $('incSend').textContent = yen(r.send);
   }
 
@@ -812,6 +853,10 @@
       }
     }
     if (inc.hasTransport && !isCount(inc.transport)) return bad('交通費全額を入れてください。');
+    if (inc.adjOn) {
+      if (!isCount(inc.adjAmount) || Number(inc.adjAmount) < 1) return bad('差額の調整の金額を入れてください（調整しないときはチェックを外してください）。');
+      if (!String(inc.adjReason || '').trim()) return bad('差額の調整の理由を入れてください。');
+    }
     var rl = incReasonLabel();
     if (rl && !String(inc.reason || '').trim()) return bad(rl + 'を入れてください（いちばん上の欄です）。');
 
@@ -819,7 +864,8 @@
     var text = buildIncomeText_(r, current.schoolName, inc.view.monthLabel, rule);
     var html = '<div><span class="chip chip-yellow">' + esc(inc.view.monthLabel) + '分</span></div><h2>この内容で送信しますか？</h2>' +
       '<div class="card" style="flex-direction:row;justify-content:space-between;align-items:center"><span style="font-weight:800">運営への送金額</span><span style="font-size:22px;font-weight:800;color:#A94E3B">' + yen(r.send) + '</span></div>' +
-      (r.send < 0 ? '<div class="notice">送金額がマイナスです（最低保証により、運営から講師へのお支払いになります）。</div>' : '') +
+      (r.adjOn ? '<p class="help" style="margin-top:-6px;text-align:right">調整前 ' + yen(r.sendBase) + '／差額の調整 ' + (r.adjSigned < 0 ? '−' : '＋') + yen(Math.abs(r.adjSigned)) + '</p>' : '') +
+      (r.send < 0 ? '<div class="notice">送金額がマイナスです（' + (r.adjOn ? '' : '最低保証により、') + '運営から講師へのお支払いになります）。</div>' : '') +
       '<div class="card"><p class="help" style="white-space:pre-wrap;font-size:15px;color:#3D3A40">' + esc(text) + '</p></div>' +
       '<p class="warn hidden" id="sendMsg"></p><button class="primary" id="sendBtn" onclick="submitIncome()">この内容で送信</button><button class="secondary" onclick="incomeFormView()">修正する</button>';
     setMain(html);
@@ -915,6 +961,11 @@
       sendDetail = ['〈最低保証あり-交通費〉', '※（全体売り上げ - 最低保証金額）- 交通費',
         '（' + yenComma_(sales) + ' - ' + yenComma_(minGuarantee) + '）- ' + yenComma_(transport) + ' = 【' + yenComma_(send) + '円】'];
     }
+    // 差額の調整（前月の金額の誤り・振込ミスの相殺など）：最後の送金額にだけ足す・引く
+    var adjOn = !!input.adjOn && n(input.adjAmount) > 0;
+    var adjSigned = adjOn ? (input.adjSign === 'minus' ? -1 : 1) * n(input.adjAmount) : 0;
+    var sendBase = send;
+    send = sendBase + adjSigned;
     if (!rule.minOn) {
       // 最低保証のない校舎には「最低保証」の言葉を出さない（〈…〉の行を消す）
       branch = hasTransport ? '最低保証対象外-交通費' : '最低保証対象外';
@@ -929,6 +980,7 @@
       lessonTotal: lessonTotal, oldMode: !!rule.oldMode, oldUnit: rule.oldUnit || 0, oldDays: oldDays, fullSend: !!rule.fullSend, minOn: !!rule.minOn, minUnit: rule.minUnit, minGuarantee: minGuarantee, applied: applied,
       hasTransport: hasTransport, transport: transport,
       send: send, branch: branch, sendDetail: sendDetail,
+      adjOn: adjOn, adjSigned: adjSigned, adjReason: adjOn ? String(input.adjReason || '').trim() : '', sendBase: sendBase,
       remarks: String(input.remarks || '').trim(),
       reason: String(input.reason || '').trim(),
       reasonLabel: input.reasonLabel || ''
@@ -939,14 +991,21 @@
   function buildIncomeText_(r, schoolName, monthLabel, rule) {
     var c = yenComma_;
     var L = [];
+    // 差額の調整の行（調整がなければ何も出さない）
+    function adjLines() {
+      if (!r.adjOn) return [];
+      return ['', '✅差額の調整', '・' + (r.adjReason || '（理由なし）') + '：' + (r.adjSigned < 0 ? '－' : '＋') + c(Math.abs(r.adjSigned)) + '円'];
+    }
+    function finalLine() { return '【' + c(r.send) + '円】' + (r.adjOn ? '（調整前 ' + c(r.sendBase) + '円）' : ''); }
     L.push('【' + (schoolName || '（校舎名なし）') + '　' + monthLabel + '収支報告' + (r.reasonLabel === '修正理由' ? '（修正）' : '') + '】', '');
     if (r.oldMode) {
       L.push('🔸在籍');
       r.details.forEach(function (d) { L.push('・' + d.name + '：' + c(d.count) + '名'); });
       L.push('', '✅計算式');
       L.push('🔹入会者 × 1人あたりの金額 ＝ 運営への送金額');
-      L.push(c(r.collectedTotal) + '名 × ' + c(r.oldUnit * r.oldDays) + '円 ＝ ' + c(r.send) + '円');
-      L.push('', '✅運営への送金額', '【' + c(r.send) + '円】');
+      L.push(c(r.collectedTotal) + '名 × ' + c(r.oldUnit * r.oldDays) + '円 ＝ ' + c(r.sendBase) + '円');
+      adjLines().forEach(function (l) { L.push(l); });
+      L.push('', '✅運営への送金額', finalLine());
       if (r.reason) L.push('', '✅' + (r.reasonLabel || '理由'), '・' + r.reason);
       if (r.remarks) L.push('', '✅備考・その他', '・' + r.remarks);
       return L.join('\n');
@@ -1015,8 +1074,18 @@
       L.push('負担' + (r.hasTransport ? 'あり' : 'なし'));
       if (r.hasTransport) L.push('交通費全額：' + c(r.transport) + '円');
     }
+    adjLines().forEach(function (l) { L.push(l); });
     L.push('', '✅運営への送金額');
-    r.sendDetail.forEach(function (l) { L.push(l); });
+    if (r.adjOn) {
+      // 計算式の行は【】を外して残し、最後に調整後の金額（調整前つき）を出す
+      r.sendDetail.forEach(function (l) {
+        var t = l.replace(/【|】/g, '');
+        if (t !== c(r.sendBase) + '円') L.push(t);
+      });
+      L.push(finalLine());
+    } else {
+      r.sendDetail.forEach(function (l) { L.push(l); });
+    }
     if (r.reason) {
       L.push('', '✅' + (r.reasonLabel || '理由'));
       L.push('・' + r.reason);
