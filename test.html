@@ -1013,7 +1013,7 @@
       adjLines().forEach(function (l) { L.push(l); });
       L.push('', '✅運営への送金額', finalLine());
       if (r.reason) L.push('', '✅' + (r.reasonLabel || '理由'), '・' + r.reason);
-      if (r.remarks) L.push('', '✅備考・その他', '・' + r.remarks);
+      if (r.remarks) L.push('', '✅備考・その他', r.remarks);   // 書いたとおりに出す（2026/12/17）
       return L.join('\n');
     }
     L.push('🔸在籍');
@@ -1103,7 +1103,7 @@
     }
     if (r.remarks) {
       L.push('', '✅備考・その他（途中入会・未入金など）');
-      L.push('・' + r.remarks);
+      L.push(r.remarks);   // 書いたとおりに出す（2026/12/17）
     }
     return L.join('\n');
   }
