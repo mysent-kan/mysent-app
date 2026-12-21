@@ -288,7 +288,7 @@
     else w.classList.add('hidden');
     var v = sched.view, changed = !isUnchanged() || String(sched.note).trim() !== String(v.note || '').trim();
     $('submitArea').innerHTML = (v.submitted && !changed)
-      ? '<div class="ok-box" style="text-align:center">提出済みの内容から変更がなければ、送り直しは不要です。</div><button class="secondary" onclick="reshareSchedule()">グループに報告し直す</button>'
+      ? '<div class="ok-box" style="text-align:center">提出済みの内容から変更がなければ、送り直しは不要です。</div><button class="secondary" onclick="reshareSchedule()">グループに共有する</button><p class="help">まだグループに共有していなければこちらを押してください</p>'
       : '<button class="primary" onclick="toConfirm()">' + (v.submitted ? '変更内容を確認する' : '確認する') + '</button>';
   }
   function setDate(i, val) { if (!val) return; sched.dates[i] = val; sched.editing = null; saveDraft(); scheduleView(); }
@@ -623,8 +623,22 @@
       if (draft && draft.classes) { incLoad(res.view, draft); inc.restored = true; }
       else incLoad(res.view, res.view.saved);
       inc.reason = draft && draft.reason ? draft.reason : '';   // 理由は毎回書いてもらう（前回の理由は入れない）
-      incomeFormView();
+      if (res.view.submitted && !inc.restored) incomeDoneView(); else incomeFormView();
     }).catch(function () { errorView('通信できませんでした。電波のよいところでもう一度開いてください。'); });
+  }
+
+  /** 提出済みのとき：まず「グループに共有する」画面を出す（直したいときだけフォームへ） */
+  function incomeDoneView() {
+    var v = inc.view;
+    var html = '<div><span class="chip chip-yellow">' + esc(v.monthLabel) + '分</span></div><h2>収支報告</h2>' +
+      '<div class="ok-box">✅ 提出済みです' + (v.submittedAt ? '（' + esc(v.submittedAt) + '）' : '') + '</div>';
+    if (v.sentAmount !== '' && v.sentAmount !== null && v.sentAmount !== undefined && !isNaN(Number(v.sentAmount))) {
+      html += '<div class="card"><p class="help">運営への送金額</p><div style="font-size:22px;font-weight:800">' + yenComma_(v.sentAmount) + '円</div></div>';
+    }
+    if (v.text) html += '<button class="primary" onclick="reshareIncome()">グループに共有する</button><p class="help">まだグループに共有していなければこちらを押してください</p>';
+    html += '<button class="secondary" onclick="incomeFormView()">内容を直す</button><p class="help">直すときは修正理由が必要です（' + esc(v.editUntilLabel) + 'まで）</p>' +
+      '<button class="link-btn" onclick="homeView()">← もどる</button>';
+    setMain(html);
   }
 
   function incField(label, val, handler, attrs) {
@@ -641,7 +655,7 @@
         ? '<p class="lead">' + esc(v.monthLabel) + '分の収支報告がまだ出ていません。' + esc(v.editUntilLabel) + 'までは、遅れた理由を書いて提出できます。提出したあとに直したいときは、本部へ連絡してください。</p>'
         : '<p class="lead">' + esc(v.monthLabel) + '分のお月謝とスタジオ代を入れてください。いちばん下に運営への送金額が出ます。<b>締切は' + esc(v.deadlineLabel) + '</b>です。間違いがあれば' + esc(v.editUntilLabel) + 'まで直せます（修正理由が必要です）。</p>');
     if (v.submitted) html += '<div class="ok-box">提出済みです（' + esc(v.submittedAt) + '）。直したいところがあれば、修正理由を書いて送り直せます。</div>' +
-      (v.text ? '<button class="secondary" onclick="reshareIncome()">グループに報告し直す</button>' : '');
+      '';
     else if (v.late) html += '<div class="warn">締切（' + esc(v.deadlineLabel) + '）を過ぎています。' + esc(v.editUntilLabel) + 'までは、遅れた理由を書いて提出できます。</div>';
     var rl = incReasonLabel();
     if (rl) html += '<div class="card" style="gap:8px;border-color:#C95456"><div style="font-weight:800">' + rl + '<span class="chip chip-red" style="margin-left:6px">必須</span></div>' +
@@ -727,7 +741,7 @@
     html += '</div>';
     html += '<h3>備考・その他</h3><textarea placeholder="例：1名未入金（12/20に回収予定）、途中入会の方の入会日など" oninput="inc.remarks=this.value;saveIncDraft()">' + esc(inc.remarks) + '</textarea>';
     html += '<h3>計算結果</h3><div class="card" id="incCalc" style="gap:0;padding-top:6px;padding-bottom:6px"></div>';
-    html += '<p class="warn hidden" id="incMsg"></p><button class="link-btn" onclick="homeView()">← もどる</button>';
+    html += '<p class="warn hidden" id="incMsg"></p><button class="link-btn" onclick="' + (v.submitted ? 'incomeDoneView()' : 'homeView()') + '">← もどる</button>';
     html += '<div class="sticky"><div class="amt">運営への送金額<b id="incSend"></b></div><button class="primary" onclick="toIncomeConfirm()">確認する</button></div>';
     setMain(html);
     incRefresh();
@@ -1124,7 +1138,7 @@
     list.forEach(function (d) { html += '<div class="line">' + dateJp(d) + '</div>'; });
     if (v.note) html += '<p class="help">備考：' + esc(v.note) + '</p>';
     html += '</div>';
-    if (v.submitted) html += '<button class="secondary" onclick="reshareSchedule()">グループに報告し直す</button>';
+    if (v.submitted) html += '<button class="secondary" onclick="reshareSchedule()">グループに共有する</button><p class="help">まだグループに共有していなければこちらを押してください</p>';
     setMain(html + '<button class="link-btn" onclick="homeView()">← もどる</button>');
   }
 </script>
