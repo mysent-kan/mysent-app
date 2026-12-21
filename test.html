@@ -148,7 +148,7 @@
   liff.init({ liffId: LIFF_ID }).then(function () {
     if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
     var q = new URLSearchParams(location.search);
-    params = { school: q.get('school') || '', form: q.get('form') || '' };
+    params = { school: q.get('school') || '', form: q.get('form') || '', newui: q.get('newui') === '1' };
     try { ctxType = (liff.getContext() || {}).type || ''; } catch (e) { ctxType = ''; }
     if (location.hash || location.search) history.replaceState(null, '', location.pathname);
     return api('home', { schoolId: params.school }).then(function (res) {
@@ -557,6 +557,14 @@
   function clearIncDraft() { try { localStorage.removeItem(incDraftKey()); } catch (e) {} }
 
   /** 画面の状態を作る（src：提出済みの内容 または 書きかけ。なければ初期値） */
+  /** 在籍を入れる新しい画面か（2027年1月分から。テスト用：URLに &newui=1 で強制） */
+  function incES(v) { v = v || (inc && inc.view); return !!(v && v.enrolledStyle) || !!(params && params.newui); }
+  function incSum(a) { return (a || []).reduce(function (s, x) { return s + (Number(x) || 0); }, 0); }
+  /** 今までの入力（通常の人数）から在籍を出す */
+  function incEnrollOf(s) { return (Number(s.count) || 0) + (Number(s.kyukai) || 0) + (s.midOn ? incSum(s.midCounts) : 0) + (s.cardOn ? incSum(s.cardCounts) : 0); }
+  /** 通常の人数 ＝ 在籍 − 休会 − 途中入会 − 体験カード（マイナスなら入力ミス） */
+  function incNormalOf(c) { return (Number(c.enrolled) || 0) - (Number(c.kyukai) || 0) - (c.midOn ? incSum(c.midCounts) : 0) - (c.cardOn ? incSum(c.cardCounts) : 0); }
+
   function incLoad(v, src) {
     var byName = {};
     ((src && src.classes) || []).forEach(function (c) { byName[c.name] = c; });
@@ -564,8 +572,9 @@
       var s = byName[c.name];
       return {
         name: c.name, enrolledFrom: c.enrolledFrom,
+        enrolled: s ? (s.enrolled !== undefined ? s.enrolled : incEnrollOf(s)) : (c.enrolled !== undefined ? c.enrolled : (Number(c.count) || 0) + (Number(c.kyukai) || 0)),
         count: s ? s.count : c.count, price: s ? s.price : c.price,
-        kyukai: s ? s.kyukai : (v.rule.oldMode ? 0 : (c.kyukai || 0)), lessons: s ? s.lessons : c.lessons,
+        kyukai: s ? s.kyukai : (v.rule.oldMode && !incES(v) ? 0 : (c.kyukai || 0)), lessons: s ? s.lessons : c.lessons,
         midOn: s ? !!s.midOn : false, midCounts: s && s.midCounts ? s.midCounts.slice() : [0, 0, 0],
         cardOn: s && s.cardOn && Array.isArray(s.cardCounts) ? true : false,
         cardCounts: s && s.cardOn && Array.isArray(s.cardCounts) ? s.cardCounts.slice() : [0, 0, 0, 0]
@@ -589,7 +598,7 @@
   function incInput() {
     return {
       classes: inc.classes.map(function (c) {
-        return { name: c.name, count: c.count, price: c.price, kyukai: c.kyukai, lessons: c.lessons,
+        return { name: c.name, count: incES() ? incNormalOf(c) : c.count, enrolled: incES() ? c.enrolled : undefined, price: c.price, kyukai: c.kyukai, lessons: c.lessons,
           midOn: c.midOn, midCounts: c.midCounts.slice(), cardOn: c.cardOn, cardCounts: c.cardCounts.slice() };
       }),
       blocks: inc.blocks.map(function (b) {
@@ -602,6 +611,7 @@
       remarks: inc.remarks,
       lessonDays: inc.lessonDays,
       adjOn: !!inc.adjOn, adjSign: inc.adjSign, adjAmount: inc.adjOn ? inc.adjAmount : 0, adjReason: inc.adjOn ? inc.adjReason : '',
+      inputStyle: incES() ? 'enrolled' : '',
       reason: incReasonLabel() ? inc.reason : '',
       reasonLabel: incReasonLabel()
     };
@@ -670,9 +680,13 @@
     html += '<h3>クラスとお月謝</h3>';
     inc.classes.forEach(function (c, i) {
       html += '<div class="card" style="gap:12px"><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div>' +
-        '<div class="grid2">' + incField('人数（通常）', c.count, "incSet(" + i + ",'count',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
-        '<p class="help" style="margin-top:-4px">人数と休会は' + esc(c.enrolledFrom) + 'から入れています（人数＝在籍－休会）。途中入会・体験カードの方は、下の欄に分けてください。</p>' +
-        '<div class="grid2">' + incField('休会（集金なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)") +
+        (incES()
+          ? '<div class="grid2">' + incField('在籍（クラス全員）', c.enrolled, "incSet(" + i + ",'enrolled',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
+            '<p class="help" style="margin-top:-4px">在籍と休会は' + esc(c.enrolledFrom) + 'から入れています。途中入会・体験カードの方も在籍にふくめてください。通常の人数（在籍－休会－途中入会－体験カード）は自動で計算します。</p>' +
+            '<div class="grid2">' + incField('休会（月謝なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)")
+          : '<div class="grid2">' + incField('人数（通常）', c.count, "incSet(" + i + ",'count',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
+            '<p class="help" style="margin-top:-4px">人数と休会は' + esc(c.enrolledFrom) + 'から入れています（人数＝在籍－休会）。途中入会・体験カードの方は、下の欄に分けてください。</p>' +
+            '<div class="grid2">' + incField('休会（集金なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)")) +
         (rule.minOn ? incField('実施回数', c.lessons, "incSet(" + i + ",'lessons',this.value)") : '') + '</div>';
       html += '<label class="check"><input type="checkbox"' + (c.midOn ? ' checked' : '') + ' onchange="incToggle(' + i + ',\'midOn\',this.checked)">途中入会あり</label>';
       if (c.midOn) {
@@ -752,8 +766,11 @@
     var html = '<h3>クラスと人数</h3>';
     inc.classes.forEach(function (c, i) {
       html += '<div class="card" style="gap:8px"><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div>' +
-        incField('人数（休会の方は除く）', c.count, "incSet(" + i + ",'count',this.value)") +
-        '<p class="help">' + esc(c.enrolledFrom) + 'の在籍から休会を引いて入れています。途中入会・体験カードの方も含めてください。</p></div>';
+        (incES()
+          ? '<div class="grid2">' + incField('在籍（クラス全員）', c.enrolled, "incSet(" + i + ",'enrolled',this.value)") + incField('休会', c.kyukai, "incSet(" + i + ",'kyukai',this.value)") + '</div>' +
+            '<p class="help">' + esc(c.enrolledFrom) + 'から入れています。途中入会・体験カードの方も在籍にふくめてください。入会者（在籍－休会）は自動で計算します。</p><div class="sub" id="csub' + i + '"></div></div>'
+          : incField('人数（休会の方は除く）', c.count, "incSet(" + i + ",'count',this.value)") +
+            '<p class="help">' + esc(c.enrolledFrom) + 'の在籍から休会を引いて入れています。途中入会・体験カードの方も含めてください。</p></div>');
     });
     html += '<h3>レッスン回数</h3><div class="card" style="gap:8px">' +
       incField('この月のレッスン回数', inc.lessonDays, 'incSetDays(this.value)') +
@@ -805,6 +822,10 @@
   function incRefresh() {
     var rule = inc.view.rule, r = calcIncome_(incInput(), rule);
     if (r.oldMode) {
+      r.details.forEach(function (d, i) {
+        var el = $('csub' + i); if (!el) return;
+        el.innerHTML = incNormalOf(inc.classes[i]) < 0 ? '<span style="color:#B5474A;font-weight:800">在籍より休会が多くなっています。在籍の人数を確かめてください。</span>' : '入会者 ' + yenComma_(d.count) + '名';
+      });
       $('incCalc').innerHTML =
         calcRowHtml('入会者', esc(r.details.map(function (d) { return d.name + ' ' + d.count + '名'; }).join(' ＋ ')), '合計 ' + r.collectedTotal + '名') +
         calcRowHtml('1人あたりの金額', 'レッスン ' + r.oldDays + '回', yen(r.oldUnit * r.oldDays)) +
@@ -815,7 +836,8 @@
     }
     r.details.forEach(function (d, i) {
       var el = $('csub' + i); if (!el) return;
-      var parts = [yenComma_(d.count) + '名 × ' + yen(d.price)];
+      if (incES() && incNormalOf(inc.classes[i]) < 0) { el.innerHTML = '<span style="color:#B5474A;font-weight:800">在籍より、休会・途中入会・体験カードの合計が多くなっています。在籍の人数を確かめてください。</span>'; return; }
+      var parts = [(incES() ? '月謝回収 ' + yenComma_(d.collected) + '名：通常 ' : '') + yenComma_(d.count) + '名 × ' + yen(d.price)];
       if (d.midOn) parts.push('途中入会 ' + yen(d.midAmount));
       if (d.cardOn) parts.push('体験カード ' + yen(d.cardAmount));
       el.textContent = parts.join(' ＋ ') + '　小計 ' + yen(d.classTotal);
@@ -844,18 +866,23 @@
     msg.classList.add('hidden');
     if (rule.oldMode) {
       for (var oi = 0; oi < inc.classes.length; oi++) {
-        if (!isCount(inc.classes[oi].count)) return bad(inc.classes[oi].name + 'の人数を数字で入れてください（いないときは0）。');
+        if (incES()) {
+          if (!isCount(inc.classes[oi].enrolled)) return bad(inc.classes[oi].name + 'の在籍を数字で入れてください（いないときは0）。');
+          if (!okOrEmpty(inc.classes[oi].kyukai)) return bad(inc.classes[oi].name + 'の休会の人数を数字で入れてください。');
+          if (incNormalOf(inc.classes[oi]) < 0) return bad(inc.classes[oi].name + 'の在籍より休会が多くなっています。在籍の人数を確かめてください。');
+        } else if (!isCount(inc.classes[oi].count)) return bad(inc.classes[oi].name + 'の人数を数字で入れてください（いないときは0）。');
       }
       if (!isCount(inc.lessonDays)) return bad('レッスン回数を入れてください（お休みの月は0）。');
     }
     for (var i = 0; !rule.oldMode && i < inc.classes.length; i++) {
       var c = inc.classes[i];
-      if (!isCount(c.count)) return bad(c.name + 'の人数を数字で入れてください（いないときは0）。');
+      if (incES() ? !isCount(c.enrolled) : !isCount(c.count)) return bad(c.name + (incES() ? 'の在籍' : 'の人数') + 'を数字で入れてください（いないときは0）。');
       if (!isCount(c.price)) return bad(c.name + 'の月謝単価を入れてください。');
       if (!okOrEmpty(c.kyukai)) return bad(c.name + 'の休会の人数を数字で入れてください。');
       if (rule.minOn && !isCount(c.lessons)) return bad(c.name + 'の実施回数を入れてください（お休みの月は0）。');
       if (c.midOn && !c.midCounts.every(okOrEmpty)) return bad(c.name + 'の途中入会の人数を数字で入れてください。');
       if (c.cardOn && !c.cardCounts.every(okOrEmpty)) return bad(c.name + 'の体験カードの人数を数字で入れてください。');
+      if (incES() && incNormalOf(c) < 0) return bad(c.name + 'の在籍より、休会・途中入会・体験カードの合計が多くなっています。在籍の人数を確かめてください。');
     }
     for (var j = 0; !rule.oldMode && j < inc.blocks.length; j++) {
       var b = inc.blocks[j], lab = 'スタジオ代の明細' + (j + 1) + '（パターン' + b.type + '）';
@@ -1003,7 +1030,8 @@
       adjOn: adjOn, adjSigned: adjSigned, adjReason: adjOn ? String(input.adjReason || '').trim() : '', sendBase: sendBase,
       remarks: String(input.remarks || '').trim(),
       reason: String(input.reason || '').trim(),
-      reasonLabel: input.reasonLabel || ''
+      reasonLabel: input.reasonLabel || '',
+      enrolledStyle: input.inputStyle === 'enrolled'   // 在籍を入れる画面から来た入力か
     };
   }
 
@@ -1020,7 +1048,10 @@
     L.push('【' + (schoolName || '（校舎名なし）') + '　' + monthLabel + '収支報告' + (r.reasonLabel === '修正理由' ? '（修正）' : '') + '】', '');
     if (r.oldMode) {
       L.push('🔸在籍');
-      r.details.forEach(function (d) { L.push('・' + d.name + '：' + c(d.count) + '名'); });
+      r.details.forEach(function (d) {
+        if (r.enrolledStyle) L.push('・' + d.name + '：在籍' + c(d.enroll) + '名（入会者' + c(d.count) + '名' + (d.kyukai > 0 ? '／休会' + c(d.kyukai) + '名' : '') + '）');
+        else L.push('・' + d.name + '：' + c(d.count) + '名');
+      });
       L.push('', '✅計算式');
       L.push('🔹入会者 × 1人あたりの金額 ＝ 運営への送金額');
       L.push(c(r.collectedTotal) + '名 × ' + c(r.oldUnit * r.oldDays) + '円 ＝ ' + c(r.sendBase) + '円');
@@ -1032,6 +1063,11 @@
     }
     L.push('🔸在籍');
     r.details.forEach(function (d) {
+      if (r.enrolledStyle) {
+        L.push('・' + d.name + '：在籍' + c(d.enroll) + '名（月謝回収' + c(d.collected) + '名' + (d.kyukai > 0 ? '／休会' + c(d.kyukai) + '名' : '') + '）');
+        if (d.midCount > 0 || d.cardCount > 0) L.push('　内訳：通常' + c(d.count) + '名' + (d.cardCount > 0 ? '／体験カード' + c(d.cardCount) + '名' : '') + (d.midCount > 0 ? '／途中入会' + c(d.midCount) + '名' : ''));
+        return;
+      }
       var cats = [];
       if (d.count > 0) cats.push('通常' + c(d.count) + '名');
       if (d.cardCount > 0) cats.push('体験カード' + c(d.cardCount) + '名');
