@@ -651,6 +651,11 @@
     setMain(html);
   }
 
+  /** 自動で計算する枠（グレー・入力できない） */
+  function incAuto(label, id, val) {
+    return '<label class="inc-f">' + label + '<input type="number" id="' + id + '" value="' + esc(val) + '" readonly tabindex="-1" aria-readonly="true" style="background:#EEEAE6;color:' + (Number(val) < 0 ? '#B5474A' : '#6B6670') + ';border-color:#DDD6CF;pointer-events:none"></label>';
+  }
+  function incAutoSet(id, val) { var e = $(id); if (!e) return; e.value = val; e.style.color = Number(val) < 0 ? '#B5474A' : '#6B6670'; }
   function incField(label, val, handler, attrs) {
     return '<label class="inc-f">' + label + '<input type="number" inputmode="numeric" min="0" step="1" value="' + esc(val) + '" oninput="' + handler + '"' + (attrs || '') + '></label>';
   }
@@ -683,7 +688,7 @@
         (incES()
           ? '<div class="grid2">' + incField('在籍（クラス全員）', c.enrolled, "incSet(" + i + ",'enrolled',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
             '<p class="help" style="margin-top:-4px">在籍と休会は' + esc(c.enrolledFrom) + 'から入れています。途中入会・体験カードの方も在籍にふくめてください。通常の人数（在籍－休会－途中入会－体験カード）は自動で計算します。</p>' +
-            '<div class="grid2">' + incField('休会（月謝なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)")
+            '<div class="grid2">' + incField('休会（月謝なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)") + incAuto('通常（自動）', 'cnorm' + i, incNormalOf(c)) + (rule.minOn ? '</div><div class="grid2">' : '')
           : '<div class="grid2">' + incField('人数（通常）', c.count, "incSet(" + i + ",'count',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
             '<p class="help" style="margin-top:-4px">人数と休会は' + esc(c.enrolledFrom) + 'から入れています（人数＝在籍－休会）。途中入会・体験カードの方は、下の欄に分けてください。</p>' +
             '<div class="grid2">' + incField('休会（集金なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)")) +
@@ -768,6 +773,7 @@
       html += '<div class="card" style="gap:8px"><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div>' +
         (incES()
           ? '<div class="grid2">' + incField('在籍（クラス全員）', c.enrolled, "incSet(" + i + ",'enrolled',this.value)") + incField('休会', c.kyukai, "incSet(" + i + ",'kyukai',this.value)") + '</div>' +
+            '<div class="grid2">' + incAuto('入会者（自動）', 'cnorm' + i, incNormalOf(c)) + '</div>' +
             '<p class="help">' + esc(c.enrolledFrom) + 'から入れています。途中入会・体験カードの方も在籍にふくめてください。入会者（在籍－休会）は自動で計算します。</p><div class="sub" id="csub' + i + '"></div></div>'
           : incField('人数（休会の方は除く）', c.count, "incSet(" + i + ",'count',this.value)") +
             '<p class="help">' + esc(c.enrolledFrom) + 'の在籍から休会を引いて入れています。途中入会・体験カードの方も含めてください。</p></div>');
@@ -823,6 +829,7 @@
     var rule = inc.view.rule, r = calcIncome_(incInput(), rule);
     if (r.oldMode) {
       r.details.forEach(function (d, i) {
+        incAutoSet('cnorm' + i, incNormalOf(inc.classes[i]));
         var el = $('csub' + i); if (!el) return;
         el.innerHTML = incNormalOf(inc.classes[i]) < 0 ? '<span style="color:#B5474A;font-weight:800">在籍より休会が多くなっています。在籍の人数を確かめてください。</span>' : '入会者 ' + yenComma_(d.count) + '名';
       });
@@ -835,6 +842,7 @@
       return;
     }
     r.details.forEach(function (d, i) {
+      if (incES()) incAutoSet('cnorm' + i, incNormalOf(inc.classes[i]));
       var el = $('csub' + i); if (!el) return;
       if (incES() && incNormalOf(inc.classes[i]) < 0) { el.innerHTML = '<span style="color:#B5474A;font-weight:800">在籍より、休会・途中入会・体験カードの合計が多くなっています。在籍の人数を確かめてください。</span>'; return; }
       var parts = [(incES() ? '月謝回収 ' + yenComma_(d.collected) + '名：通常 ' : '') + yenComma_(d.count) + '名 × ' + yen(d.price)];
