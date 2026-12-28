@@ -564,6 +564,8 @@
   function incEnrollOf(s) { return (Number(s.count) || 0) + (Number(s.kyukai) || 0) + (s.midOn ? incSum(s.midCounts) : 0) + (s.cardOn ? incSum(s.cardCounts) : 0); }
   /** 通常の人数 ＝ 在籍 − 休会 − 途中入会 − 体験カード（マイナスなら入力ミス） */
   function incNormalOf(c) { return (Number(c.enrolled) || 0) - (Number(c.kyukai) || 0) - (c.midOn ? incSum(c.midCounts) : 0) - (c.cardOn ? incSum(c.cardCounts) : 0); }
+  /** 途中入会の金額の枠。新しい画面は0円の枠を足す（体験カードの枠をなくして途中入会にまとめた。2026/12/28。12_収支報告.gs の midTiersFor_ と同じ） */
+  function incMidTiers(rule, es) { var t = (rule.midTiers || []).slice(); if (es && t.indexOf(0) < 0) t.push(0); return t; }
 
   function incLoad(v, src) {
     var byName = {};
@@ -575,8 +577,8 @@
         enrolled: s ? (s.enrolled !== undefined ? s.enrolled : incEnrollOf(s)) : (c.enrolled !== undefined ? c.enrolled : (Number(c.count) || 0) + (Number(c.kyukai) || 0)),
         count: s ? s.count : c.count, price: s ? s.price : c.price,
         kyukai: s ? s.kyukai : (v.rule.oldMode && !incES(v) ? 0 : (c.kyukai || 0)), lessons: s ? s.lessons : c.lessons,
-        midOn: s ? !!s.midOn : false, midCounts: s && s.midCounts ? s.midCounts.slice() : [0, 0, 0],
-        cardOn: s && s.cardOn && Array.isArray(s.cardCounts) ? true : false,
+        midOn: s ? !!s.midOn : false, midCounts: (function (a) { return incMidTiers(v.rule, incES(v)).map(function (_, k) { return a[k] || 0; }); })(s && s.midCounts ? s.midCounts : []),
+        cardOn: !incES(v) && s && s.cardOn && Array.isArray(s.cardCounts) ? true : false,   // 新しい画面には体験カードの枠がない
         cardCounts: s && s.cardOn && Array.isArray(s.cardCounts) ? s.cardCounts.slice() : [0, 0, 0, 0]
       };
     });
@@ -687,7 +689,7 @@
       html += '<div class="card" style="gap:12px"><div style="font-size:18px;font-weight:800">☆' + esc(c.name) + '</div>' +
         (incES()
           ? '<div class="grid2">' + incField('在籍人数（全員）', c.enrolled, "incSet(" + i + ",'enrolled',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
-            '<p class="help" style="margin-top:-4px">在籍と休会は' + esc(c.enrolledFrom) + 'から入れています。途中入会・体験カードの方も在籍にふくめてください。うち通常月謝（在籍－休会－途中入会－体験カード）は自動で計算します。</p>' +
+            '<p class="help" style="margin-top:-4px">在籍と休会は' + esc(c.enrolledFrom) + 'から入れています。途中入会の方も在籍にふくめてください。うち通常月謝（在籍－休会－途中入会）は自動で計算します。</p>' +
             '<div class="grid2">' + incField('うち休会（月謝なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)") + incAuto('うち通常月謝※自動計算', 'cnorm' + i, incNormalOf(c)) + (rule.minOn ? '</div><div class="grid2">' : '')
           : '<div class="grid2">' + incField('人数（通常）', c.count, "incSet(" + i + ",'count',this.value)") + incField('月謝単価（円）', c.price, "incSet(" + i + ",'price',this.value)", ' placeholder="例：3000"') + '</div>' +
             '<p class="help" style="margin-top:-4px">人数と休会は' + esc(c.enrolledFrom) + 'から入れています（人数＝在籍－休会）。途中入会・体験カードの方は、下の欄に分けてください。</p>' +
@@ -695,11 +697,14 @@
         (rule.minOn ? incField('実施回数', c.lessons, "incSet(" + i + ",'lessons',this.value)") : '') + '</div>';
       html += '<label class="check"><input type="checkbox"' + (c.midOn ? ' checked' : '') + ' onchange="incToggle(' + i + ',\'midOn\',this.checked)">途中入会あり</label>';
       if (c.midOn) {
-        html += '<p class="help" style="margin-top:-6px">入会した週で金額が変わります。金額ごとに人数を入れてください。</p><div class="grid3">' +
-          rule.midTiers.map(function (p, k) { return incField(yenComma_(p) + '円', c.midCounts[k], 'incMid(' + i + ',' + k + ',this.value)'); }).join('') + '</div>';
+        html += (incES()
+            ? '<p class="help" style="margin-top:-6px">入会した週や体験カードの利用で、その月の月謝が変わった人です。<b>その月に払った月謝の金額ごとに</b>人数を入れてください。</p><div class="grid2">'
+            : '<p class="help" style="margin-top:-6px">入会した週で金額が変わります。金額ごとに人数を入れてください。</p><div class="grid3">') +
+          incMidTiers(rule, incES()).map(function (p, k) { return incField(yenComma_(p) + '円', c.midCounts[k], 'incMid(' + i + ',' + k + ',this.value)'); }).join('') + '</div>' +
+          (incES() ? '<p class="help">※0円の人（体験カードで月謝が0円になった人など）も、その月のレッスンを受けているため、月謝を回収した人数に含めます。</p>' : '');
       }
-      html += '<label class="check"><input type="checkbox"' + (c.cardOn ? ' checked' : '') + ' onchange="incToggle(' + i + ',\'cardOn\',this.checked)">体験カード利用あり</label>';
-      if (c.cardOn) {
+      if (!incES()) html += '<label class="check"><input type="checkbox"' + (c.cardOn ? ' checked' : '') + ' onchange="incToggle(' + i + ',\'cardOn\',this.checked)">体験カード利用あり</label>';
+      if (!incES() && c.cardOn) {
         html += '<p class="help" style="margin-top:-6px">体験カードを使った結果、その月の月謝がいくらになったかで、人数を入れてください。</p><div class="grid2">' +
           (rule.cardTiers || [3000, 2000, 1000, 0]).map(function (p, k) { return incField('月謝' + yenComma_(p) + '円', c.cardCounts[k], 'incCard(' + i + ',' + k + ',this.value)'); }).join('') + '</div>' +
           '<p class="help">※体験カードで月謝が0円になった人も、その月のレッスンを受けているため、月謝を回収した人数に含めます。</p>';
@@ -758,7 +763,7 @@
         '<textarea style="min-height:72px" placeholder="例：11月分の振込額を2,000円多く送っていたため" oninput="inc.adjReason=this.value;saveIncDraft();incRefresh()">' + esc(inc.adjReason) + '</textarea></div>';
     }
     html += '</div>';
-    html += '<h3>備考・その他</h3><textarea placeholder="例：1名未入金（12/20に回収予定）、途中入会の方の入会日など" oninput="inc.remarks=this.value;saveIncDraft()">' + esc(inc.remarks) + '</textarea>';
+    html += '<h3>備考・その他</h3><p class="help" style="margin-top:-10px">体験カードの利用枚数など、伝えておきたいことを書いてください。</p><textarea placeholder="例：体験カード2枚利用、1名未入金（12/20に回収予定）、途中入会の方の入会日など" oninput="inc.remarks=this.value;saveIncDraft()">' + esc(inc.remarks) + '</textarea>';
     html += '<h3>計算結果</h3><div class="card" id="incCalc" style="gap:0;padding-top:6px;padding-bottom:6px"></div>';
     html += '<p class="warn hidden" id="incMsg"></p><button class="link-btn" onclick="' + (v.submitted ? 'incomeDoneView()' : 'homeView()') + '">← もどる</button>';
     html += '<div class="sticky"><div class="amt">運営への送金額<b id="incSend"></b></div><button class="primary" onclick="toIncomeConfirm()">確認する</button></div>';
@@ -774,7 +779,7 @@
         (incES()
           ? '<div class="grid2">' + incField('在籍人数（全員）', c.enrolled, "incSet(" + i + ",'enrolled',this.value)") + incField('うち休会（月謝なし）', c.kyukai, "incSet(" + i + ",'kyukai',this.value)") + '</div>' +
             '<div class="grid2">' + incAuto('うち入会者※自動計算', 'cnorm' + i, incNormalOf(c)) + '</div>' +
-            '<p class="help">' + esc(c.enrolledFrom) + 'から入れています。途中入会・体験カードの方も在籍にふくめてください。うち入会者（在籍－休会）は自動で計算します。</p><div class="sub" id="csub' + i + '"></div></div>'
+            '<p class="help">' + esc(c.enrolledFrom) + 'から入れています。途中入会の方も在籍にふくめてください。うち入会者（在籍－休会）は自動で計算します。</p><div class="sub" id="csub' + i + '"></div></div>'
           : incField('人数（休会の方は除く）', c.count, "incSet(" + i + ",'count',this.value)") +
             '<p class="help">' + esc(c.enrolledFrom) + 'の在籍から休会を引いて入れています。途中入会・体験カードの方も含めてください。</p></div>');
     });
@@ -792,7 +797,7 @@
   function incCard(i, k, val) { inc.classes[i].cardCounts[k] = incNum(val); saveIncDraft(); incRefresh(); }
   function incToggle(i, key, on) {
     var c = inc.classes[i]; c[key] = on;
-    if (!on && key === 'midOn') c.midCounts = [0, 0, 0];
+    if (!on && key === 'midOn') c.midCounts = incMidTiers(inc.view.rule, incES()).map(function () { return 0; });
     if (!on && key === 'cardOn') c.cardCounts = [0, 0, 0, 0];
     saveIncDraft(); incRerender();
   }
@@ -844,7 +849,7 @@
     r.details.forEach(function (d, i) {
       if (incES()) incAutoSet('cnorm' + i, incNormalOf(inc.classes[i]));
       var el = $('csub' + i); if (!el) return;
-      if (incES() && incNormalOf(inc.classes[i]) < 0) { el.innerHTML = '<span style="color:#B5474A;font-weight:800">在籍より、休会・途中入会・体験カードの合計が多くなっています。在籍の人数を確かめてください。</span>'; return; }
+      if (incES() && incNormalOf(inc.classes[i]) < 0) { el.innerHTML = '<span style="color:#B5474A;font-weight:800">在籍より、休会・途中入会の合計が多くなっています。在籍の人数を確かめてください。</span>'; return; }
       var parts = [(incES() ? '月謝回収 ' + yenComma_(d.collected) + '名：通常月謝 ' : '') + yenComma_(d.count) + '名 × ' + yen(d.price)];
       if (d.midOn) parts.push('途中入会 ' + yen(d.midAmount));
       if (d.cardOn) parts.push('体験カード ' + yen(d.cardAmount));
@@ -853,7 +858,7 @@
     r.studioRows.forEach(function (x, j) { var el = $('bsub' + j); if (el) el.textContent = '小計 ' + yen(x.sub); });
     var each = r.details.map(function (d) { return d.name + ' ' + yenComma_(d.lessons) + '回'; }).join('＋');
     $('incCalc').innerHTML =
-      calcRowHtml('在籍人数', '通常 ' + r.enrollNormal + '名／体験カード ' + r.enrollCard + '名／途中入会 ' + r.enrollMid + '名／休会 ' + r.enrollKyukai + '名',
+      calcRowHtml('在籍人数', '通常 ' + r.enrollNormal + '名／' + (incES() ? '' : '体験カード ' + r.enrollCard + '名／') + '途中入会 ' + r.enrollMid + '名／休会 ' + r.enrollKyukai + '名',
         '合計 ' + r.enrollTotal + '名' + (r.enrollKyukai > 0 ? '<span class="f">うち回収 ' + r.collectedTotal + '名</span>' : '')) +
       calcRowHtml('月謝総計', esc(r.details.map(function (d) { return d.name + ' ' + yen(d.classTotal); }).join(' ＋ ')), yen(r.gesshaTotal)) +
       calcRowHtml('スタジオ代', r.studioRows.length ? r.studioRows.length + '件の明細の合計' : '明細なし', yen(r.studio)) +
@@ -890,7 +895,7 @@
       if (rule.minOn && !isCount(c.lessons)) return bad(c.name + 'の実施回数を入れてください（お休みの月は0）。');
       if (c.midOn && !c.midCounts.every(okOrEmpty)) return bad(c.name + 'の途中入会の人数を数字で入れてください。');
       if (c.cardOn && !c.cardCounts.every(okOrEmpty)) return bad(c.name + 'の体験カードの人数を数字で入れてください。');
-      if (incES() && incNormalOf(c) < 0) return bad(c.name + 'の在籍より、休会・途中入会・体験カードの合計が多くなっています。在籍の人数を確かめてください。');
+      if (incES() && incNormalOf(c) < 0) return bad(c.name + 'の在籍より、休会・途中入会の合計が多くなっています。在籍の人数を確かめてください。');
     }
     for (var j = 0; !rule.oldMode && j < inc.blocks.length; j++) {
       var b = inc.blocks[j], lab = 'スタジオ代の明細' + (j + 1) + '（パターン' + b.type + '）';
@@ -956,7 +961,7 @@
       if (b.type === 'C') return n(b.fixed);
       return (b.rows || []).reduce(function (s, r) { return s + n(r.amount); }, 0);
     }
-    var tiers = rule.midTiers;
+    var tiers = incMidTiers(rule, input.inputStyle === 'enrolled');
     var cardTiers = rule.cardTiers || [3000, 2000, 1000, 0];   // 体験カードを使ったあとの月謝
     var details = input.classes.map(function (c) {
       var count = n(c.count), price = n(c.price), normal = count * price;
