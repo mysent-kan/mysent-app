@@ -198,7 +198,6 @@
       // 代講：レッスン報告だけ
       var sh = '<div class="notice">代講として開いています。<b>レッスン報告</b>だけできます（いちばん近いレッスン日のみ）。</div>' +
         '<div class="menu">' + reportMenuBtn() + '</div>';
-      if (home.schools.length > 1) sh += '<button class="link-btn" onclick="schoolListView()">別の校舎を選ぶ</button>';
       return setMain(sh);
     }
     var s = current.schedule;
@@ -210,7 +209,6 @@
       reportMenuBtn() +
       incomeMenuBtn() +
       '</div>';
-    if (home.schools.length > 1) html += '<button class="link-btn" onclick="schoolListView()">別の校舎を選ぶ</button>';
     setMain(html);
   }
 
